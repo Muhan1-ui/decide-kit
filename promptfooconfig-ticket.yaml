@@ -1,0 +1,17 @@
+description: D7b 工单分类 A/B
+prompts:
+  - id: file://prompts/ticket_a.txt
+    label: ticket_a
+  - id: file://prompts/ticket_b.txt
+    label: ticket_b
+providers:
+  # 路线 A：few-shot 提示词 + 单次模型调用（请求姿势同 routes/contract_a.py）
+  - id: file://routes/ticket_a.py
+    label: ticket-llm
+    prompts: [ticket_a]
+  # 路线 B：纯本地 BM25 kNN，零模型调用
+  - id: file://routes/ticket_b.py
+    label: ticket-knn
+    prompts: [ticket_b]
+# 由 tools/gen_ticket_tests.py 从 samples/ticket/test/*.md 首行 GT 注释生成
+tests: file://tests/ticket.yaml

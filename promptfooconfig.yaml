@@ -1,0 +1,16 @@
+description: D2 合同场景 A/B 对比
+prompts:
+  - id: file://prompts/contract_a.txt
+    label: contract_a
+  - id: file://prompts/contract_b.txt
+    label: contract_b
+providers:
+  # D2d：绕开 promptfoo 的 openai provider，改用自写 python provider，完全掌控请求体
+  # （reasoning.effort=none + max_tokens 8000 写死在脚本里）
+  - id: file://routes/contract_a.py
+    label: route-a
+    prompts: [contract_a]
+  - id: file://routes/contract_b.py
+    label: route-b
+    prompts: [contract_b]
+tests: file://tests/contract.yaml

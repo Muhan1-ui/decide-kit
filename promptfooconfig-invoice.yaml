@@ -1,0 +1,17 @@
+description: D8b 发票抽取 A/B（A 直抽 OCR / B 正则清洗后抽）
+prompts:
+  - id: file://prompts/invoice_a.txt
+    label: invoice_a
+  - id: file://prompts/invoice_b.txt
+    label: invoice_b
+providers:
+  # 路线 A：OCR 文本原样交给模型（请求姿势同 routes/contract_a.py）
+  - id: file://routes/invoice_a.py
+    label: invoice-raw
+    prompts: [invoice_a]
+  # 路线 B：先本地正则确定性清洗（clean_ocr），再交给模型
+  - id: file://routes/invoice_b.py
+    label: invoice-clean
+    prompts: [invoice_b]
+# 由 tools/gen_invoice_tests.py 从 samples/invoice/test/*.md 首行 GT 注释生成
+tests: file://tests/invoice.yaml

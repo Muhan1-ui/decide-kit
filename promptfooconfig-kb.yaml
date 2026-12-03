@@ -1,0 +1,17 @@
+description: D6 知识库问答 A/B
+prompts:
+  - id: file://prompts/kb_a.txt
+    label: kb_a
+  - id: file://prompts/kb_b.txt
+    label: kb_b
+providers:
+  # 路线 A：4 份语料全文塞进上下文；路线 B：本地 BM25 检索 top-5 段落后再作答。
+  # 两条路线都绕开 promptfoo 内置 openai provider，用自写 python provider 固定请求体
+  # （reasoning.effort=none + max_tokens 8000）。
+  - id: file://routes/kb_a.py
+    label: kb-full
+    prompts: [kb_a]
+  - id: file://routes/kb_b.py
+    label: kb-rag
+    prompts: [kb_b]
+tests: file://tests/kb.yaml

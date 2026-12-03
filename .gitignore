@@ -1,0 +1,13 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+report/**/*.json
+report/d25-logs/
+report/d30-logs/
+demo/data/import-history.json
+*.log
+.env
+.tmp*
+.idea/
+logs/

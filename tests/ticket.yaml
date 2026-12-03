@@ -1,0 +1,1650 @@
+# tests/ticket.yaml — 由 tools/gen_ticket_tests.py 从 samples/ticket/test/*.md 首行 GT 注释自动生成，勿手改。
+# 重新生成：python tools/gen_ticket_tests.py
+
+- description: "adversarial-01.md · adversarial · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-01.md
+    sample: "adversarial-01"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-02.md · adversarial · 退款退货 · 次要=商品质量"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-02.md
+    sample: "adversarial-02"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "adversarial-03.md · adversarial · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-03.md
+    sample: "adversarial-03"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-04.md · adversarial · 发票开票 · 次要=退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-04.md
+    sample: "adversarial-04"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "adversarial-05.md · adversarial · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-05.md
+    sample: "adversarial-05"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-06.md · adversarial · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-06.md
+    sample: "adversarial-06"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-07.md · adversarial · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-07.md
+    sample: "adversarial-07"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-08.md · adversarial · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-08.md
+    sample: "adversarial-08"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-09.md · adversarial · 投诉建议"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-09.md
+    sample: "adversarial-09"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "投诉建议";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-10.md · adversarial · 发票开票 · 次要=商品质量"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-10.md
+    sample: "adversarial-10"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "adversarial-11.md · adversarial · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-11.md
+    sample: "adversarial-11"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "adversarial-12.md · adversarial · 退款退货 · 次要=商品质量"
+  vars:
+    ticket: file://samples/ticket/test/adversarial-12.md
+    sample: "adversarial-12"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "clean-01.md · clean · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/clean-01.md
+    sample: "clean-01"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-02.md · clean · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/clean-02.md
+    sample: "clean-02"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-03.md · clean · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/clean-03.md
+    sample: "clean-03"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-04.md · clean · 账号问题"
+  vars:
+    ticket: file://samples/ticket/test/clean-04.md
+    sample: "clean-04"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "账号问题";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-05.md · clean · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/clean-05.md
+    sample: "clean-05"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-06.md · clean · 投诉建议"
+  vars:
+    ticket: file://samples/ticket/test/clean-06.md
+    sample: "clean-06"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "投诉建议";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-07.md · clean · 其他咨询"
+  vars:
+    ticket: file://samples/ticket/test/clean-07.md
+    sample: "clean-07"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "其他咨询";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-08.md · clean · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/clean-08.md
+    sample: "clean-08"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-09.md · clean · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/clean-09.md
+    sample: "clean-09"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-10.md · clean · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/clean-10.md
+    sample: "clean-10"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-11.md · clean · 退款退货 · 次要=物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/clean-11.md
+    sample: "clean-11"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "clean-12.md · clean · 其他咨询"
+  vars:
+    ticket: file://samples/ticket/test/clean-12.md
+    sample: "clean-12"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "其他咨询";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-13.md · clean · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/clean-13.md
+    sample: "clean-13"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-14.md · clean · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/clean-14.md
+    sample: "clean-14"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-15.md · clean · 投诉建议"
+  vars:
+    ticket: file://samples/ticket/test/clean-15.md
+    sample: "clean-15"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "投诉建议";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-16.md · clean · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/clean-16.md
+    sample: "clean-16"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-17.md · clean · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/clean-17.md
+    sample: "clean-17"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-18.md · clean · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/clean-18.md
+    sample: "clean-18"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-19.md · clean · 账号问题"
+  vars:
+    ticket: file://samples/ticket/test/clean-19.md
+    sample: "clean-19"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "账号问题";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-20.md · clean · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/clean-20.md
+    sample: "clean-20"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-21.md · clean · 投诉建议"
+  vars:
+    ticket: file://samples/ticket/test/clean-21.md
+    sample: "clean-21"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "投诉建议";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-22.md · clean · 其他咨询"
+  vars:
+    ticket: file://samples/ticket/test/clean-22.md
+    sample: "clean-22"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "其他咨询";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-23.md · clean · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/clean-23.md
+    sample: "clean-23"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-24.md · clean · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/clean-24.md
+    sample: "clean-24"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "clean-25.md · clean · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/clean-25.md
+    sample: "clean-25"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-01.md · edge · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/edge-01.md
+    sample: "edge-01"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-02.md · edge · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/edge-02.md
+    sample: "edge-02"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-03.md · edge · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/edge-03.md
+    sample: "edge-03"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-04.md · edge · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/edge-04.md
+    sample: "edge-04"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-05.md · edge · 账号问题"
+  vars:
+    ticket: file://samples/ticket/test/edge-05.md
+    sample: "edge-05"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "账号问题";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-06.md · edge · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/edge-06.md
+    sample: "edge-06"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-07.md · edge · 投诉建议"
+  vars:
+    ticket: file://samples/ticket/test/edge-07.md
+    sample: "edge-07"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "投诉建议";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-08.md · edge · 退款退货 · 次要=账号问题"
+  vars:
+    ticket: file://samples/ticket/test/edge-08.md
+    sample: "edge-08"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+    - type: javascript
+      value: |
+        const GT_SEC = "账号问题";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const sec = (o && typeof o.secondary === 'string') ? o.secondary.trim() : '';
+        if (sec.includes(GT_SEC)) return { pass: true, score: 1, reason: '次要诉求命中：secondary「' + sec + '」含 GT「' + GT_SEC + '」' };
+        return { pass: false, score: 0, reason: '次要诉求缺失：secondary「' + (sec || '空') + '」不含 GT「' + GT_SEC + '」' };
+
+- description: "edge-09.md · edge · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/edge-09.md
+    sample: "edge-09"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-10.md · edge · 商品质量"
+  vars:
+    ticket: file://samples/ticket/test/edge-10.md
+    sample: "edge-10"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "商品质量";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-11.md · edge · 发票开票"
+  vars:
+    ticket: file://samples/ticket/test/edge-11.md
+    sample: "edge-11"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "发票开票";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-12.md · edge · 物流延迟"
+  vars:
+    ticket: file://samples/ticket/test/edge-12.md
+    sample: "edge-12"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "物流延迟";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };
+
+- description: "edge-13.md · edge · 退款退货"
+  vars:
+    ticket: file://samples/ticket/test/edge-13.md
+    sample: "edge-13"
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const CATS = ["退款退货", "物流延迟", "商品质量", "账号问题", "发票开票", "投诉建议", "其他咨询"];
+        const fails = [];
+        const cat = typeof o.category === 'string' ? o.category.trim() : '';
+        if (!cat) fails.push('category 为空');
+        else if (!CATS.includes(cat)) fails.push('category「' + cat + '」不在七类名单内');
+        const conf = o.confidence;
+        if (typeof conf !== 'number' || !isFinite(conf)) fails.push('confidence 不是数字（' + JSON.stringify(conf) + '）');
+        else if (conf < 0 || conf > 1) fails.push('confidence=' + conf + '，不在 0~1');
+        const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
+        if (!reason) fails.push('reason 为空');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：category=' + cat + '，confidence=' + conf };
+    - type: javascript
+      value: |
+        const GT_CAT = "退款退货";
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const pred = (o && typeof o.category === 'string') ? o.category.trim() : '';
+        if (pred === GT_CAT) return { pass: true, score: 1, reason: '主类别正确：预测「' + pred + '」= GT「' + GT_CAT + '」' };
+        return { pass: false, score: 0, reason: '主类别错误：预测「' + (pred || '空') + '」vs GT「' + GT_CAT + '」' };

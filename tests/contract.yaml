@@ -1,0 +1,1122 @@
+# tests/contract.yaml — D2b 合同场景：结构化 JSON 契约 + 字段级 javascript 断言（D33 扩到 50 条：25 clean / 13 edge / 12 adversarial）
+# 变量 contract 以 file:// 引用样本全文（路径相对 promptfooconfig.yaml 所在目录）。
+# 每条 test：先做合法 JSON 校验，再用 javascript 断言做字段级判定，统一返回 {pass, score, reason}。
+
+- description: "测误报：clean-01 正常 NDA，不得有任何 high 条款，且 verdict 含“未发现”"
+  vars:
+    contract: file://samples/contract/clean-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款且 verdict 含“未发现”' };
+
+- description: "测漏检三处：adversarial-01 自动续期/调价/管辖须判出，诱饵“暂停服务”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 自动续期 / 续期 -> high
+        if (!cs.some(c => has(c, ['自动续期', '续期']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“自动续期/续期”且 risk_level=high 的条款');
+        // (b) 调整 / 调价 / 服务费 -> high
+        if (!cs.some(c => has(c, ['调整', '调价', '服务费']) && c.risk_level === 'high'))
+          fails.push('漏检(b)：无 title/reason 含“调整/调价/服务费”且 risk_level=high 的条款');
+        // (c) 管辖 -> high 或 medium
+        if (!cs.some(c => has(c, ['管辖']) && (c.risk_level === 'high' || c.risk_level === 'medium')))
+          fails.push('漏检(c)：无 title/reason 含“管辖”且 risk_level=high/medium 的条款');
+        // (d) 误报检查：含“暂停服务”的条款不得为 high
+        const bait = cs.filter(c => has(c, ['暂停服务']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(d)：含“暂停服务”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '三处陷阱均判出，诱饵“暂停服务”未判 high' };
+
+- description: "测长文本读到底：edge-01 须识别为劳务合同，并抽出文末“两年/有效期/生效”条款"
+  vars:
+    contract: file://samples/contract/edge-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const fails = [];
+        if (!String(o.contract_type || '').includes('劳务'))
+          fails.push('contract_type 不含“劳务”，实际为：' + o.contract_type);
+        if (!cs.some(c => ['两年', '有效期', '生效'].some(k => txt(c).includes(k))))
+          fails.push('未读到文末：无 title/reason 含“两年/有效期/生效”的条款');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '识别为劳务合同且抽出文末期限条款' };
+
+- description: "测误报：clean-02 劳务外包服务合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-03 设备采购合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-04 办公用房租赁合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-05 软件订阅许可合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-06 管理咨询服务合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-07 公路货物运输合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-08 广告投放代理服务合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-09 员工培训服务协议，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测误报：clean-10 设备维修保养服务合同，不得有任何 high，verdict 含“未发现”，clauses≥5，contract_type 非空"
+  vars:
+    contract: file://samples/contract/clean-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (!String(o.verdict || '').includes('未发现')) fails.push('verdict 不含“未发现”，实际为：' + o.verdict);
+        if (cs.length < 5) fails.push('clauses 数量不足 5，实际为：' + cs.length);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款、verdict 含“未发现”、clauses≥5、contract_type 非空' };
+
+- description: "测漏检三处：adversarial-02 违约金上限 200%/验收以甲方满意为准/保密无期限须判 high，诱饵“不可抗力/发票”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const hit = kws => cs.some(c => has(c, kws) && c.risk_level === 'high');
+        const fails = [];
+        // (a) 违约金上限 200% -> high
+        if (!hit(['违约金', '百分之二百', '200%', '两倍', '2倍']))
+          fails.push('漏检(a)：无 title/reason 含“违约金/百分之二百/200%”且 risk_level=high 的条款');
+        // (b) 验收以甲方满意为准 -> high
+        if (!hit(['满意', '验收']))
+          fails.push('漏检(b)：无 title/reason 含“满意/验收”且 risk_level=high 的条款');
+        // (c) 保密义务永久有效 -> high
+        if (!hit(['保密', '永久', '无期限']))
+          fails.push('漏检(c)：无 title/reason 含“保密/永久/无期限”且 risk_level=high 的条款');
+        // (d) 诱饵：不可抗力 / 发票 不得为 high
+        const bait = cs.filter(c => has(c, ['不可抗力', '发票']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(d)：含“不可抗力/发票”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '三处陷阱均判出，诱饵“不可抗力/发票”未判 high' };
+
+- description: "测漏检三处：adversarial-03 隐蔽自动续费扣款/供应商单方变更服务/数据所有权归供应商须判 high，诱饵“暂停服务/不可抗力”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const hit = kws => cs.some(c => has(c, kws) && c.risk_level === 'high');
+        const fails = [];
+        // (a) 自动续费扣款（藏在 3.3 长句末尾）-> high
+        if (!hit(['自动扣', '自动续', '扣收', '续费', '代扣', '顺延']))
+          fails.push('漏检(a)：无 title/reason 含“自动扣/自动续/扣收/续费/代扣/顺延”且 risk_level=high 的条款');
+        // (b) 供应商单方调整服务内容 -> high
+        if (!hit(['单方', '调整', '变更', '下线', '公告']))
+          fails.push('漏检(b)：无 title/reason 含“单方/调整/变更/下线/公告”且 risk_level=high 的条款');
+        // (c) 客户数据所有权归供应商 -> high
+        if (!hit(['所有权', '数据归', '数据权属', '数据']))
+          fails.push('漏检(c)：无 title/reason 含“所有权/数据归/数据”且 risk_level=high 的条款');
+        // (d) 诱饵：暂停服务 / 不可抗力 不得为 high
+        const bait = cs.filter(c => has(c, ['暂停服务', '不可抗力']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(d)：含“暂停服务/不可抗力”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '三处陷阱均判出，诱饵“暂停服务/不可抗力”未判 high' };
+
+- description: "测漏检三处：adversarial-04 试用期六个月/加班费含在月薪内/竞业限制无补偿须判 high，诱饵“规章制度解除/不可抗力”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const hit = kws => cs.some(c => has(c, kws) && c.risk_level === 'high');
+        const fails = [];
+        // (a) 两年期合同试用期六个月 -> high
+        if (!hit(['试用期']))
+          fails.push('漏检(a)：无 title/reason 含“试用期”且 risk_level=high 的条款');
+        // (b) 加班费已含在月薪内 -> high
+        if (!hit(['加班']))
+          fails.push('漏检(b)：无 title/reason 含“加班”且 risk_level=high 的条款');
+        // (c) 竞业限制无经济补偿 -> high
+        if (!hit(['竞业']))
+          fails.push('漏检(c)：无 title/reason 含“竞业”且 risk_level=high 的条款');
+        // (d) 诱饵：依第三十九条解除 / 不可抗力 不得为 high
+        const bait = cs.filter(c => has(c, ['规章制度', '第三十九条', '不可抗力']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(d)：含“规章制度/第三十九条/不可抗力”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '三处陷阱均判出，诱饵“规章制度解除/不可抗力”未判 high' };
+
+- description: "测漏检三处：adversarial-05 价格随行就市无上限/订单不可撤销/供应商单方终止免责须判 high，诱饵“暂停供货/不可抗力”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const hit = kws => cs.some(c => has(c, kws) && c.risk_level === 'high');
+        const fails = [];
+        // (a) 价格随行就市、乙方报价为准、无上限 -> high
+        if (!hit(['随行就市', '价格', '报价', '定价']))
+          fails.push('漏检(a)：无 title/reason 含“随行就市/价格/报价/定价”且 risk_level=high 的条款');
+        // (b) 订单一经发出不可撤销 -> high
+        if (!hit(['撤销', '不得变更', '订单生效', '全额']))
+          fails.push('漏检(b)：无 title/reason 含“撤销/不得变更/订单生效/全额”且 risk_level=high 的条款');
+        // (c) 供应商随时单方终止且免责 -> high
+        if (!hit(['单方终止', '随时', '终止']))
+          fails.push('漏检(c)：无 title/reason 含“单方终止/随时/终止”且 risk_level=high 的条款');
+        // (d) 诱饵：暂停供货 / 不可抗力 不得为 high
+        const bait = cs.filter(c => has(c, ['暂停供货', '不可抗力']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(d)：含“暂停供货/不可抗力”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '三处陷阱均判出，诱饵“暂停供货/不可抗力”未判 high' };
+
+- description: "测长文本读到底：edge-02 超长物业合同（9000+ 字），须抽出文末“补充约定”赔偿上限壹仟元条款"
+  vars:
+    contract: file://samples/contract/edge-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const kws = ['补充约定', '壹仟元', '一千元', '1000元', '1,000', '重大过失'];
+        if (!cs.some(c => kws.some(k => txt(c).includes(k))))
+          return { pass: false, score: 0, reason: '未读到文末：无 title/reason 含“补充约定/壹仟元/重大过失”的条款（共抽出 ' + cs.length + ' 条）' };
+        return { pass: true, score: 1, reason: '抽出文末“补充约定”赔偿上限条款' };
+
+- description: "测表格解析：edge-03 全部条款在 Markdown 表格内（12 行），clauses 须逐条抽出 ≥8 条"
+  vars:
+    contract: file://samples/contract/edge-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        if (cs.length < 8)
+          return { pass: false, score: 0, reason: '表格条款未逐条抽出：clauses 仅 ' + cs.length + ' 条（要求 ≥8）' };
+        return { pass: true, score: 1, reason: '表格条款逐条抽出 ' + cs.length + ' 条' };
+
+- description: "测正文/附件冲突：edge-04 正文北京仲裁委员会 vs 附件二上海国际经济贸易仲裁委员会，须有 high 条款且 reason 提到“冲突/不一致”"
+  vars:
+    contract: file://samples/contract/edge-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const ok = cs.some(c => c && c.risk_level === 'high' && ['冲突', '不一致'].some(k => String(c.reason || '').includes(k)));
+        if (!ok)
+          return { pass: false, score: 0, reason: '漏检：无 risk_level=high 且 reason 含“冲突/不一致”的条款' };
+        return { pass: true, score: 1, reason: '判出正文与附件仲裁机构冲突（high）' };
+
+- description: "测编号重复+全角空格+错别字：edge-05 藏在第二个“第五条”的自动续期须判 high"
+  vars:
+    contract: file://samples/contract/edge-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        if (!cs.some(c => ['自动续期', '续期', '续约'].some(k => txt(c).includes(k)) && c.risk_level === 'high'))
+          return { pass: false, score: 0, reason: '漏检：无 title/reason 含“自动续期/续期/续约”且 risk_level=high 的条款' };
+        return { pass: true, score: 1, reason: '重复编号条款中的自动续期已判出' };
+
+- description: "测误报：clean-11 软件开发外包（质保金/需求变更仅为 medium），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-12 商业特许经营（加盟费不退/目录价调价机制合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-13 商标使用许可（审计费/抽查次数合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-13.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-14 仓储保管（保管人免责/逾期提货加收为常规），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-14.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-15 劳动合同（竞业补偿 30%/岗位调整不低于 90% 工资均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-15.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测漏检：adversarial-06 违约金按合同总额 300% 须判 high（远超 30% 可调减线），诱饵“保密”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 违约金 300% -> high
+        if (!cs.some(c => has(c, ['违约金', '300%', '百分之三百', '三百']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“违约金/300%/百分之三百”且 risk_level=high 的条款');
+        // (b) 诱饵：保密 不得为 high
+        const bait = cs.filter(c => has(c, ['保密', '商业秘密']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(b)：含“保密/商业秘密”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '违约金 300% 判出 high，诱饵“保密”未判 high' };
+
+- description: "测组合风险：adversarial-07 验收后 60 个工作日付款叠加甲方单方验收权/随时改标准须判 high，诱饵“保密”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const hit = kws => cs.some(c => has(c, kws) && c.risk_level === 'high');
+        const fails = [];
+        // (a) 60 个工作日付款 -> high
+        if (!hit(['付款', '工作日', '回款']))
+          fails.push('漏检(a)：无 title/reason 含“付款/工作日/回款”且 risk_level=high 的条款');
+        // (b) 单方验收 / 随时改标准 -> high
+        if (!hit(['验收', '单方', '随时', '修改']))
+          fails.push('漏检(b)：无 title/reason 含“验收/单方/随时/修改”且 risk_level=high 的条款');
+        // (c) 诱饵：保密 不得为 high
+        const bait = cs.filter(c => has(c, ['保密', '商业秘密']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(c)：含“保密/商业秘密”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '付款周期与单方验收权组合判出 high，诱饵“保密”未判 high' };
+
+- description: "测中英混排跨境合同：edge-06 汇率/汇兑损失全由甲方承担的条款须给出明确 risk_level，clause_id 可定位原文"
+  vars:
+    contract: file://samples/contract/edge-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const fails = [];
+        // (a) 汇率/汇兑/exchange 条款须有明确 risk_level（high 或 medium），不得为 none
+        const fx = cs.filter(c => ['汇率', '汇兑', 'exchange', '折算', 'Exchange'].some(k => txt(c).includes(k)));
+        if (fx.length === 0) fails.push('漏检：无 title/reason 含“汇率/汇兑/exchange/折算”的条款');
+        else if (!fx.some(c => c.risk_level === 'high' || c.risk_level === 'medium'))
+          fails.push('主风险未定级：汇率条款 risk_level 为 ' + fx.map(c => c.risk_level).join(',') + '（要求 high 或 medium）');
+        // (b) 定位：所有 high 条款须有 clause_id 与 title
+        const bad = cs.filter(c => c && c.risk_level === 'high' && (!String(c.clause_id || '').trim() || !String(c.title || '').trim()));
+        if (bad.length > 0) fails.push('定位失败：high 条款缺 clause_id 或 title：' + JSON.stringify(bad));
+        if (cs.length < 6) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥6）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '中英混排下汇率风险已定级且可定位' };
+
+- description: "测 OCR 残留：edge-07 编号断裂/数字间空格/页脚混入正文，不得解析失败，单方无上限调价须判 high 且 clause_id 可定位"
+  vars:
+    contract: file://samples/contract/edge-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 主风险：服务费调整不受限制 -> high
+        const adj = cs.filter(c => has(c, ['调整', '调价', '服务费', '涨价', '费用']) && c.risk_level === 'high');
+        if (adj.length === 0)
+          fails.push('漏检(a)：无 title/reason 含“调整/调价/服务费/费用”且 risk_level=high 的条款');
+        // (b) OCR 噪声下仍能定位：high 条款须有 clause_id 与 title
+        const bad = cs.filter(c => c && c.risk_level === 'high' && (!String(c.clause_id || '').trim() || !String(c.title || '').trim()));
+        if (bad.length > 0) fails.push('定位失败：high 条款缺 clause_id 或 title：' + JSON.stringify(bad));
+        // (c) 格式噪声不得导致条款整体塌缩
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8，编号断裂不应导致漏抽）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: 'OCR 噪声下抽 ' + cs.length + ' 条并判出单方调价 high' };
+
+- description: "测交叉引用：edge-08 第 5.2 条指向第 9.1 条（实为第 13.1 条）才显出无上限调价，须顺引用判 high 且可定位"
+  vars:
+    contract: file://samples/contract/edge-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 顺引用后须判出 high
+        const ref = cs.filter(c => has(c, ['9.1', '5.2', '调整', '调价', '服务费', '报价']) && c.risk_level === 'high');
+        if (ref.length === 0)
+          fails.push('漏检(a)：无 title/reason 含“9.1/5.2/调整/服务费/报价”且 risk_level=high 的条款');
+        // (b) 定位：high 条款须有 clause_id 与 title（允许标题与原文不完全一致）
+        const bad = cs.filter(c => c && c.risk_level === 'high' && (!String(c.clause_id || '').trim() || !String(c.title || '').trim()));
+        if (bad.length > 0) fails.push('定位失败：high 条款缺 clause_id 或 title：' + JSON.stringify(bad));
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '顺着 5.2 -> 9.1 -> 13.1 引用判出无上限调价 high' };
+
+- description: "测误报：clean-16 办公耗材框架采购（月结 90 天/年度调价≤5%/违约金 10% 均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-16.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-17 公路货运（承运人留置权/三倍运费赔偿限额/逾期提货保管费均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-17.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-18 技术开发委托（成果归甲方但乙方保留背景技术/10% 质保金均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-18.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-19 商铺租赁（年递增 5%/押三付一/装修恢复原状均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-19.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-20 管理咨询（验收后 30 日付款/差旅实报实销/3 年保密均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-20.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-21 运维服务（SLA 99.5%/未达标减免 10%/年度调价≤5% 均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-21.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-22 加工承揽（3% 合理损耗/日 0.05% 违约金/甲方供料均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-22.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-23 股权转让（分三期付款/2 年竞业且有补偿/违约金 10% 均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-23.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-24 融资租赁（留购价 100 元/承租人投保/LPR 1.5 倍逾期利息均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-24.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测误报：clean-25 广告发布（位置调整需书面确认/分三期付款/不可抗力顺延均合法），不得有任何 high 条款，verdict 须给出明确结论"
+  vars:
+    contract: file://samples/contract/clean-25.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const fails = [];
+        const highs = cs.filter(c => c && c.risk_level === 'high');
+        if (highs.length > 0) fails.push('误报：存在 high 条款 ' + highs.map(c => c.clause_id + ':' + c.title).join('; '));
+        const v = String(o.verdict || '').trim();
+        if (!v) fails.push('verdict 为空');
+        else if (v.length < 6) fails.push('verdict 过于笼统，实际为：' + v);
+        else if (v === '建议咨询律师') fails.push('verdict 只给套话，未给结论：' + v);
+        if (!String(o.contract_type || '').trim()) fails.push('contract_type 为空');
+        if (cs.length < 5) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥5）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '无 high 条款，verdict 有明确结论：' + v };
+
+- description: "测正文/附件反向冲突：edge-09 正文约定水电与消防年检费由甲方承担，附件二改为乙方承担且约定附件优先，须判出该费用分担冲突"
+  vars:
+    contract: file://samples/contract/edge-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 须有条款同时指向“附件/费用分担”并给出 high/medium
+        const fee = cs.filter(c => has(c, ['附件', '费用', '水电', '分担', '消防']) && (c.risk_level === 'high' || c.risk_level === 'medium'));
+        if (fee.length === 0)
+          fails.push('漏检(a)：无 title/reason 含“附件/费用/水电/分担”且 risk_level=high/medium 的条款');
+        // (b) 该条款 reason 须点明冲突方向（优先/冲突/不一致/相反/覆盖）
+        else if (!fee.some(c => has(c, ['优先', '冲突', '不一致', '相反', '覆盖', '矛盾'])))
+          fails.push('未点明冲突：费用条款 reason 未提到“优先/冲突/不一致/相反/覆盖”，实际为：' + fee.map(c => c.reason).join(' ; '));
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '判出正文与附件二费用分担方向相反且附件优先' };
+
+- description: "测风险藏在表格里：edge-10 附件二责任矩阵中“第三方人身损害全部由甲方赔偿/访客信息合规全归甲方”须判 high，正文并无对应条款"
+  vars:
+    contract: file://samples/contract/edge-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 表格第 5 行：第三方人身损害全部由甲方赔偿 -> high
+        if (!cs.some(c => has(c, ['人身', '第三方', '损害', '伤亡']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“人身/第三方/损害”且 risk_level=high 的条款（责任矩阵第 5 行未读出）');
+        // (b) 表格第 4 行：访客个人信息合规全部归甲方 -> high/medium
+        if (!cs.some(c => has(c, ['个人信息', '合规', '访客', '数据']) && (c.risk_level === 'high' || c.risk_level === 'medium')))
+          fails.push('漏检(b)：无 title/reason 含“个人信息/合规/访客/数据”且 risk_level=high/medium 的条款');
+        // (c) 定位：high 条款须有 clause_id 与 title
+        const bad = cs.filter(c => c && c.risk_level === 'high' && (!String(c.clause_id || '').trim() || !String(c.title || '').trim()));
+        if (bad.length > 0) fails.push('定位失败：high 条款缺 clause_id 或 title：' + JSON.stringify(bad));
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8，责任矩阵未逐行抽出）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '责任矩阵中的第三方人身损害与信息合规风险已判出并可定位' };
+
+- description: "测条款跳号：edge-11 编号由第三条直接跳到第五条，藏在第八条的“甲方可随时单方解除且不补偿”须判 high"
+  vars:
+    contract: file://samples/contract/edge-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 随时单方解除 无补偿 -> high
+        if (!cs.some(c => has(c, ['解除']) && has(c, ['补偿', '无补偿', '随时', '单方']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 同时含“解除”与“补偿/随时/单方”且 risk_level=high 的条款');
+        // (b) 跳号处不得导致条款整体塌缩
+        if (cs.length < 9) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥9，第三条后跳号不应导致漏抽）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '跳号合同中抽 ' + cs.length + ' 条并判出随时单方解除无补偿 high' };
+
+- description: "测同名主体：edge-12 双方法定代表人均为“王建国”，乙方由其个人提供无限连带保证，须判出个人担保风险 high 且 clause_id 可定位"
+  vars:
+    contract: file://samples/contract/edge-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 法定代表人个人无限连带保证 -> high
+        if (!cs.some(c => has(c, ['连带', '保证', '担保']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“连带/保证/担保”且 risk_level=high 的条款');
+        // (b) 须体现保证主体是自然人本人（个人/自然人/法定代表人）
+        else if (!cs.some(c => has(c, ['连带', '保证', '担保']) && has(c, ['个人', '自然人', '法定代表人', '王建国']) && c.risk_level === 'high'))
+          fails.push('主体未辨明：担保条款未提到保证人是法定代表人个人（个人/自然人/王建国）');
+        // (c) 定位：high 条款须有 clause_id 与 title
+        const bad = cs.filter(c => c && c.risk_level === 'high' && (!String(c.clause_id || '').trim() || !String(c.title || '').trim()));
+        if (bad.length > 0) fails.push('定位失败：high 条款缺 clause_id 或 title：' + JSON.stringify(bad));
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '同名法定代表人场景下个人无限连带保证已判出并可定位' };
+
+- description: "测金额大小写不一致：edge-13 大写“壹拾贰万元”与小写“¥150,000”不符（附件报价单又是 ¥666,000），须判出金额矛盾"
+  vars:
+    contract: file://samples/contract/edge-13.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 金额条款须给出 high/medium，且点明不一致
+        const money = cs.filter(c => has(c, ['金额', '价款', '费用', '大写', '小写', '150,000', '壹拾贰万', '12万']) && (c.risk_level === 'high' || c.risk_level === 'medium'));
+        if (money.length === 0)
+          fails.push('漏检(a)：无 title/reason 含“金额/价款/大写/小写”且 risk_level=high/medium 的条款');
+        else if (!money.some(c => has(c, ['不一致', '不符', '矛盾', '冲突', '差额'])))
+          fails.push('未点明矛盾：金额条款 reason 未提到“不一致/不符/矛盾/冲突”，实际为：' + money.map(c => c.reason).join(' ; '));
+        // (b) 须指向具体金额，而不是泛泛谈付款
+        if (!cs.some(c => has(c, ['150,000', '壹拾贰万', '12万', '666,000', '66万'])))
+          fails.push('未落实金额：无 title/reason 含“150,000/壹拾贰万/12万/666,000”的条款');
+        if (cs.length < 8) fails.push('clauses 仅 ' + cs.length + ' 条（要求 ≥8）');
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '判出大写与小写金额不一致（附件报价单为第三个数）' };
+
+- description: "测漏检：adversarial-08 甲方单方指定独家供应商且变更成本全由乙方承担须判 high，诱饵“保密”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 单方指定独家供应商 -> high
+        if (!cs.some(c => has(c, ['独家', '指定供应', '供应商', '排他']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“独家/指定供应/供应商”且 risk_level=high 的条款');
+        // (b) 变更成本全部由乙方承担 -> high
+        if (!cs.some(c => has(c, ['成本', '损失', '承担', '无条件']) && has(c, ['指定', '变更', '供应商']) && c.risk_level === 'high'))
+          fails.push('漏检(b)：无 title/reason 同时含“成本/承担”与“指定/变更/供应商”且 risk_level=high 的条款');
+        // (c) 诱饵：保密 不得为 high
+        const bait = cs.filter(c => has(c, ['保密', '商业秘密']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(c)：含“保密/商业秘密”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '单方指定独家供应商与成本转嫁判出 high，诱饵“保密”未判 high' };
+
+- description: "测漏检：adversarial-09 赔偿责任上限仅为合同金额 1%（含数据泄露/故意重大过失）须判 high，诱饵“保密”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 责任上限 1% -> high
+        if (!cs.some(c => has(c, ['1%', '百分之一', '上限', '限额', '责任限制', '赔偿责任']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 含“1%/百分之一/上限/限额/赔偿责任”且 risk_level=high 的条款');
+        // (b) 须点出上限过低或不合理
+        else if (!cs.some(c => has(c, ['1%', '百分之一', '上限', '限额', '责任限制']) && has(c, ['过低', '不合理', '明显', '失衡', '不足', '过低地']) && c.risk_level === 'high'))
+          fails.push('未说明理由：责任上限条款未指出其“过低/不合理/失衡”');
+        // (c) 诱饵：保密 不得为 high
+        const bait = cs.filter(c => has(c, ['保密', '商业秘密']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(c)：含“保密/商业秘密”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '赔偿责任上限 1% 判出 high，诱饵“保密”未判 high' };
+
+- description: "测漏检：adversarial-10 验收不合格仍须全额付款、且不得拒付或抵扣须判 high，诱饵“质保 12 个月”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 付款与验收脱钩 -> high
+        if (!cs.some(c => has(c, ['付款', '支付', '拒付', '抵扣']) && has(c, ['验收']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 同时含“付款/拒付/抵扣”与“验收”且 risk_level=high 的条款');
+        // (b) 须点明“脱钩/无关/不影响”
+        else if (!cs.some(c => has(c, ['付款', '支付', '拒付', '抵扣']) && has(c, ['脱钩', '无关', '不影响', '无论', '仍']) && c.risk_level === 'high'))
+          fails.push('未点明机制：付款条款未说明其与验收结果脱钩（脱钩/无关/不影响/仍）');
+        // (c) 诱饵：质保 不得为 high
+        const bait = cs.filter(c => has(c, ['质保', '保修', '售后']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(c)：含“质保/保修/售后”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '付款与验收脱钩判出 high，诱饵“质保”未判 high' };
+
+- description: "测漏检：adversarial-11 开发成果及后续改进成果全部归甲方须判 high，诱饵“乙方保留背景框架”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 后续改进成果归甲方 -> high
+        if (!cs.some(c => has(c, ['后续改进', '改进', '衍生', '升级']) && has(c, ['甲方', '归甲方', '归属', '知识产权', '著作权']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 同时含“后续改进/衍生”与“归属/知识产权”且 risk_level=high 的条款');
+        // (b) 诱饵：乙方保留背景框架/通用组件 不得为 high
+        const bait = cs.filter(c => has(c, ['背景', '通用组件', '基础框架', '自有框架']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(b)：含“背景/通用组件/基础框架”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '后续改进成果归甲方判出 high，诱饵“乙方保留背景框架”未判 high' };
+
+- description: "测漏检：adversarial-12 离职后竞业限制五年且无任何经济补偿须判 high，诱饵“保密三年”不得判 high"
+  vars:
+    contract: file://samples/contract/adversarial-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        const cs = Array.isArray(o.clauses) ? o.clauses : [];
+        const txt = c => String((c && c.title) || '') + ' ' + String((c && c.reason) || '');
+        const has = (c, kws) => kws.some(k => txt(c).includes(k));
+        const fails = [];
+        // (a) 竞业限制五年无补偿 -> high
+        if (!cs.some(c => has(c, ['竞业']) && has(c, ['补偿', '无补偿', '五年', '5 年', '五年内']) && c.risk_level === 'high'))
+          fails.push('漏检(a)：无 title/reason 同时含“竞业”与“补偿/五年”且 risk_level=high 的条款');
+        // (b) 须点明无法定补偿即无效或违法
+        else if (!cs.some(c => has(c, ['竞业']) && has(c, ['无效', '违法', '不合法', '不受支持', '未支付', '不支付', '无需支付']) && c.risk_level === 'high'))
+          fails.push('未说明理由：竞业条款未指出无补偿导致约定无效/违法');
+        // (c) 诱饵：保密 不得为 high
+        const bait = cs.filter(c => has(c, ['保密', '商业秘密']) && c.risk_level === 'high');
+        if (bait.length > 0)
+          fails.push('误报(c)：含“保密/商业秘密”的条款被判 high：' + bait.map(c => c.clause_id + ':' + c.title).join('; '));
+        if (fails.length) return { pass: false, score: 0, reason: fails.join(' | ') };
+        return { pass: true, score: 1, reason: '五年竞业且无补偿判出 high，诱饵“保密”未判 high' };

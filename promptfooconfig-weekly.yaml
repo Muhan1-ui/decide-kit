@@ -1,0 +1,16 @@
+description: D9 场景7 周报生成 A/B（单段填充 vs 两段事实清单）
+prompts:
+  - id: file://prompts/weekly_a.txt
+    label: weekly_a
+  - id: file://prompts/weekly_b.txt
+    label: weekly_b
+providers:
+  # 自写 python provider，请求姿势与 routes/contract_a.py 一致（reasoning.effort=none + max_tokens 8000 写死在脚本里）
+  - id: file://routes/weekly_a.py
+    label: weekly-fill
+    prompts: [weekly_a]
+  - id: file://routes/weekly_b.py
+    label: weekly-digest
+    prompts: [weekly_b]
+# 由 tools/gen_weekly_tests.py 从 samples/weekly/test/*.md 首行 GT 注释生成
+tests: file://tests/weekly.yaml

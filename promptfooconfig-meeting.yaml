@@ -1,0 +1,17 @@
+description: D4 会议纪要 A 路线
+prompts:
+  - id: file://prompts/meeting_a.txt
+    label: meeting_a
+  - id: file://prompts/meeting_b.txt
+    label: meeting_b
+providers:
+  # 自写 python provider，请求姿势与 routes/contract_a.py 一致（reasoning.effort=none + max_tokens 8000 写死在脚本里）
+  - id: file://routes/meeting_a.py
+    label: route-a
+    prompts: [meeting_a]
+  # 两段式：第一段抽事实卡片，第二段成文（每 case 两次网关调用）
+  - id: file://routes/meeting_b.py
+    label: route-b
+    prompts: [meeting_b]
+# 由 tools/gen_meeting_tests.py 从样本首行 GT 注释生成
+tests: file://tests/meeting.yaml

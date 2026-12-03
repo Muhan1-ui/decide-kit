@@ -1,0 +1,8 @@
+model: workbuddy/deepseek-v4.1-flash
+in_per_1m: 0.15
+out_per_1m: 0.6
+cache_read_per_1m: 0.003
+currency: USD
+source: http://127.0.0.1:3425/v1/models
+fetched_at: 2026-11-27
+note: "本机 Magpie 网关标价，换算方式为每 token 单价×1e6；实际扣的是账号积分，USD 只是等效折算，不能当现金成本报。对比：官方直连 api.deepseek.com 的 deepseek-flash peak 价为输入 0.3 / 输出 1.2，off-peak 减半。"

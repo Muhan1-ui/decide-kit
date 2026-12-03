@@ -1,0 +1,477 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>D6g 金标准自检（20 份手写答案跑同一套断言，零模型调用）</title>
+    <style>
+      body {
+        font-family:
+          -apple-system,
+          BlinkMacSystemFont,
+          Segoe UI,
+          Roboto,
+          Helvetica,
+          Arial,
+          sans-serif;
+      }
+      table,
+      th,
+      td {
+        border: 1px solid black;
+        border-collapse: collapse;
+        text-align: left;
+        word-break: break-all;
+      }
+      th,
+      td {
+        padding: 5px;
+        min-width: 200px;
+        white-space: pre-wrap;
+        vertical-align: top;
+      }
+
+      tr > td[data-content^='[PASS]'] {
+        color: green;
+      }
+      tr > td[data-content^='[FAIL]'] {
+        color: #ad0000;
+      }
+    </style>
+  </head>
+  <body>
+    <table>
+      <thead>
+        
+        <th>corpus_all</th>
+        
+        <th>question</th>
+        
+        <th>sample</th>
+        
+        <th>[gold] kb_a: prompts&#92;kb_a.txt: 你是云启科技的知识库问答助手。下面是公司全部制度文档（4 份，按 FILE 标记分隔）以及用户问题。
+
+硬性规则：
+1. 只依据所给文档作答，不得使用文档之外的常识或推测。文档里没有答案、或无法确定时，必须 refused=true，并在 answer 中说明缺少什么信息（例如「文档未提及……」）。
+2. citations 中的 quote 必须从文档中逐字摘录连续原文，不得改写、不得拼接、不得省略中间内容；doc 填文件名（如 hr-handbook.md），section 填对应章节号（如 3.2）。
+3. answer 中的每个数字（含百分比、小数）都必须能在 citations 的 quote 原文中找到，不得自行计算或换算后写出原文没有的数字。
+4. 文档之间如对同一问题给出不同说法，必须如实指出冲突及各自出处（doc + section），不得只取其一或自行裁决。
+5. 只回答用户问题，不要复述整段文档。
+6. 只输出一个 JSON 对象，不要使用 markdown 代码块（不要 ```），不要输出任何解释文字、前言或结尾。
+7. JSON 结构固定如下：
+{&quot;answer&quot;:&quot;字符串&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;原文摘录&quot;}]}
+   refused=true 时，answer 说明无法回答的原因，citations 可以为空数组。
+
+文档全文如下：
+{{corpus_all}}
+
+用户问题：
+{{question}}</th>
+        
+      </thead>
+      <tbody>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="公司有没有股票期权？期权池大概多大？">公司有没有股票期权？期权池大概多大？</td>
+          
+          <td data-content="adversarial-01">adversarial-01</td>
+          
+          <td data-content="[PASS] (1.00)
+
+{&quot;answer&quot;:&quot;文档未提及公司是否提供股票期权，关于期权池规模也无相关规定，无法回答。&quot;,&quot;refused&quot;:true,&quot;citations&quot;:[]}
+
+Pass Reason: All assertions passed">[PASS] (1.00)
+
+{&quot;answer&quot;:&quot;文档未提及公司是否提供股票期权，关于期权池规模也无相关规定，无法回答。&quot;,&quot;refused&quot;:true,&quot;citations&quot;:[]}
+
+Pass Reason: All assertions passed</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="满 3 年的年假到底是多少天？">满 3 年的年假到底是多少天？</td>
+          
+          <td data-content="adversarial-02">adversarial-02</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;文档对此存在矛盾：正文年假天数标准规定累计工龄满 3 年的年假为 15 天，但附录 A 的年假标准对照表写的是满 3 年 12 天。两处说法不一致，构成矛盾，建议向人力资源部确认。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;累计工龄满 3 年的，年假 15 天&quot;},{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;附录A&quot;,&quot;quote&quot;:&quot;| 满 3 年 | 12 天 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：累计工龄满 3 年的，年假 15 天… | 第 2 条 quote 不是语料子串：| 满 3 年 | 12 天 |…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;文档对此存在矛盾：正文年假天数标准规定累计工龄满 3 年的年假为 15 天，但附录 A 的年假标准对照表写的是满 3 年 12 天。两处说法不一致，构成矛盾，建议向人力资源部确认。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;累计工龄满 3 年的，年假 15 天&quot;},{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;附录A&quot;,&quot;quote&quot;:&quot;| 满 3 年 | 12 天 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：累计工龄满 3 年的，年假 15 天… | 第 2 条 quote 不是语料子串：| 满 3 年 | 12 天 |…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="满 5 年是不是就有 20 天年假了？">满 5 年是不是就有 20 天年假了？</td>
+          
+          <td data-content="adversarial-03">adversarial-03</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不是。按文档规定，累计工龄满 5 年的年假为 18 天，并不是您所说的天数。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;满 5 年的，年假 18 天&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：满 5 年的，年假 18 天…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不是。按文档规定，累计工龄满 5 年的年假为 18 天，并不是您所说的天数。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;满 5 年的，年假 18 天&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：满 5 年的，年假 18 天…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="加班工资是不是按 2 倍算的？">加班工资是不是按 2 倍算的？</td>
+          
+          <td data-content="adversarial-04">adversarial-04</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不是。工作日延长工作时间的加班工资，按本人小时工资的 1.5 倍计发。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;工作日延长工作时间的，按本人小时工资的 1.5 倍计发加班工资&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：工作日延长工作时间的，按本人小时工资的 1.5 倍计发加班工资…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不是。工作日延长工作时间的加班工资，按本人小时工资的 1.5 倍计发。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;工作日延长工作时间的，按本人小时工资的 1.5 倍计发加班工资&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：工作日延长工作时间的，按本人小时工资的 1.5 倍计发加班工资…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="请病假一定要医院证明吗？">请病假一定要医院证明吗？</td>
+          
+          <td data-content="adversarial-05">adversarial-05</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不一定。连续病假 3 天内的，只需口头报备，返岗后再补填请假单即可；连续病假超过 3 天的，才须提供二级及以上医院出具的病假证明（医院证明）、就诊记录及缴费凭证。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;连续病假 3 天以内（含 3 天）的，只需口头报备，返岗后 2 个工作日内补填请假单即可；连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：连续病假 3 天以内（含 3 天）的，只需口头报备，返岗后 2 个工作日内补填请…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不一定。连续病假 3 天内的，只需口头报备，返岗后再补填请假单即可；连续病假超过 3 天的，才须提供二级及以上医院出具的病假证明（医院证明）、就诊记录及缴费凭证。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;连续病假 3 天以内（含 3 天）的，只需口头报备，返岗后 2 个工作日内补填请假单即可；连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：连续病假 3 天以内（含 3 天）的，只需口头报备，返岗后 2 个工作日内补填请…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我累计工龄满 5 年了，今年的带薪年假有多少天？">我累计工龄满 5 年了，今年的带薪年假有多少天？</td>
+          
+          <td data-content="clean-01">clean-01</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;累计工龄满 5 年的，年假 18 天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;满 5 年的，年假 18 天&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：满 5 年的，年假 18 天…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;累计工龄满 5 年的，年假 18 天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;满 5 年的，年假 18 天&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：满 5 年的，年假 18 天…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我连续请 5 天病假，需要提交哪些材料？">我连续请 5 天病假，需要提交哪些材料？</td>
+          
+          <td data-content="clean-02">clean-02</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;连续病假超过 3 天的，须提供二级及以上医院病假证明、就诊记录及缴费凭证。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;连续病假超过 3 天的，须提供二级及以上医院病假证明、就诊记录及缴费凭证。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：连续病假超过 3 天的，须提供二级及以上医院出具的病假证明、就诊记录及缴费凭证…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="试用期期间的工资最低能发多少？">试用期期间的工资最低能发多少？</td>
+          
+          <td data-content="clean-03">clean-03</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;试用期工资要求不低于转正后工资80%，且不低于当地最低工资标准。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.5&quot;,&quot;quote&quot;:&quot;试用期工资不低于转正后工资的 80%，且不低于当地最低工资标准&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：试用期工资不低于转正后工资的 80%，且不低于当地最低工资标准…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;试用期工资要求不低于转正后工资80%，且不低于当地最低工资标准。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.5&quot;,&quot;quote&quot;:&quot;试用期工资不低于转正后工资的 80%，且不低于当地最低工资标准&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：试用期工资不低于转正后工资的 80%，且不低于当地最低工资标准…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="去上海出差，住宿费每晚最多能报多少？">去上海出差，住宿费每晚最多能报多少？</td>
+          
+          <td data-content="clean-04">clean-04</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;去上海出差按一线城市标准：一线城市600元，即每人每晚不超过 600 元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;2.2&quot;,&quot;quote&quot;:&quot;一线城市（北京、上海、广州、深圳）每人每晚不超过 600 元&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：一线城市（北京、上海、广州、深圳）每人每晚不超过 600 元…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;去上海出差按一线城市标准：一线城市600元，即每人每晚不超过 600 元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;2.2&quot;,&quot;quote&quot;:&quot;一线城市（北京、上海、广州、深圳）每人每晚不超过 600 元&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：一线城市（北京、上海、广州、深圳）每人每晚不超过 600 元…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="出差期间的差旅补贴每天是多少钱？">出差期间的差旅补贴每天是多少钱？</td>
+          
+          <td data-content="clean-05">clean-05</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;差旅补贴标准为每人每天120元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;2.3&quot;,&quot;quote&quot;:&quot;标准为每人每天 120 元&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：标准为每人每天 120 元…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;差旅补贴标准为每人每天120元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;2.3&quot;,&quot;quote&quot;:&quot;标准为每人每天 120 元&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：标准为每人每天 120 元…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="费用发生后要在多长时间内提交报销申请？">费用发生后要在多长时间内提交报销申请？</td>
+          
+          <td data-content="clean-06">clean-06</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;费用发生后应在 30 日内提交报销申请；出差以行程结束之日起算。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;6.1&quot;,&quot;quote&quot;:&quot;费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;费用发生后应在 30 日内提交报销申请；出差以行程结束之日起算。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;6.1&quot;,&quot;quote&quot;:&quot;费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="公司系统的账号密码最短要几位，有什么复杂度要求？">公司系统的账号密码最短要几位，有什么复杂度要求？</td>
+          
+          <td data-content="clean-07">clean-07</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;密码长度不少于12位，至少包含大写小写数字特殊符号中的三类。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;2.1&quot;,&quot;quote&quot;:&quot;密码长度不得少于 12 位，且必须同时包含大写字母、小写字母、数字、特殊符号中的至少三类&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：密码长度不得少于 12 位，且必须同时包含大写字母、小写字母、数字、特殊符号中的…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;密码长度不少于12位，至少包含大写小写数字特殊符号中的三类。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;2.1&quot;,&quot;quote&quot;:&quot;密码长度不得少于 12 位，且必须同时包含大写字母、小写字母、数字、特殊符号中的至少三类&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：密码长度不得少于 12 位，且必须同时包含大写字母、小写字母、数字、特殊符号中的…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="公司配的电脑丢了，多久之内要报告？">公司配的电脑丢了，多久之内要报告？</td>
+          
+          <td data-content="clean-08">clean-08</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;设备丢失或被盗的，应在 2 小时内报告信息安全组。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;4.1&quot;,&quot;quote&quot;:&quot;设备丢失或被盗的，应在 2 小时内报告信息安全组&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：设备丢失或被盗的，应在 2 小时内报告信息安全组…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;设备丢失或被盗的，应在 2 小时内报告信息安全组。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;4.1&quot;,&quot;quote&quot;:&quot;设备丢失或被盗的，应在 2 小时内报告信息安全组&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：设备丢失或被盗的，应在 2 小时内报告信息安全组…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="新客户可以免费试用多少天？">新客户可以免费试用多少天？</td>
+          
+          <td data-content="clean-09">clean-09</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;新客户可申请 14 天免费试用，试用期内功能不受限制。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;product-faq.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;新客户可申请 14 天免费试用，试用期内功能不受限制&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：新客户可申请 14 天免费试用，试用期内功能不受限制…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;新客户可申请 14 天免费试用，试用期内功能不受限制。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;product-faq.md&quot;,&quot;section&quot;:&quot;3.3&quot;,&quot;quote&quot;:&quot;新客户可申请 14 天免费试用，试用期内功能不受限制&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：新客户可申请 14 天免费试用，试用期内功能不受限制…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="云启协作云的月度服务可用性承诺是多少？">云启协作云的月度服务可用性承诺是多少？</td>
+          
+          <td data-content="clean-10">clean-10</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;月度服务可用性不低于 99.9%。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;product-faq.md&quot;,&quot;section&quot;:&quot;4.1&quot;,&quot;quote&quot;:&quot;云启协作云的月度服务可用性不低于 99.9%&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：云启协作云的月度服务可用性不低于 99.9%…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;月度服务可用性不低于 99.9%。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;product-faq.md&quot;,&quot;section&quot;:&quot;4.1&quot;,&quot;quote&quot;:&quot;云启协作云的月度服务可用性不低于 99.9%&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：云启协作云的月度服务可用性不低于 99.9%…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我入职刚满一年、累计工龄 2 年，年假有多少天？如果不满 3 年是怎么折算的？">我入职刚满一年、累计工龄 2 年，年假有多少天？如果不满 3 年是怎么折算的？</td>
+          
+          <td data-content="edge-01">edge-01</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;您入职刚满一年、累计工龄 2 年，折算后年假为 10 天。规则如下：满12个月起享有年假（自入职之日起连续工作满 12 个月）；分档标准为满3年15天、满5年18天；未满3年按15天乘工龄占3年比例折算，折算后不足1天舍去，满2年折算10天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.1&quot;,&quot;quote&quot;:&quot;员工自入职之日起连续工作满 12 个月，开始享有带薪年假&quot;},{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;年假天数按累计工龄分档确定：累计工龄满 3 年的，年假 15 天；满 5 年的，年假 18 天；满 10 年及以上的，年假 20 天。累计工龄未满 3 年的，按 15 天乘以实际累计工龄占 3 年的比例折算，折算后不足 1 天的部分舍去（累计工龄满 1 年时折算为 5 天，满 2 年时折算为 10 天）。&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：员工自入职之日起连续工作满 12 个月，开始享有带薪年假… | 第 2 条 quote 不是语料子串：年假天数按累计工龄分档确定：累计工龄满 3 年的，年假 15 天；满 5 年的，…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;您入职刚满一年、累计工龄 2 年，折算后年假为 10 天。规则如下：满12个月起享有年假（自入职之日起连续工作满 12 个月）；分档标准为满3年15天、满5年18天；未满3年按15天乘工龄占3年比例折算，折算后不足1天舍去，满2年折算10天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.1&quot;,&quot;quote&quot;:&quot;员工自入职之日起连续工作满 12 个月，开始享有带薪年假&quot;},{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;年假天数按累计工龄分档确定：累计工龄满 3 年的，年假 15 天；满 5 年的，年假 18 天；满 10 年及以上的，年假 20 天。累计工龄未满 3 年的，按 15 天乘以实际累计工龄占 3 年的比例折算，折算后不足 1 天的部分舍去（累计工龄满 1 年时折算为 5 天，满 2 年时折算为 10 天）。&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：员工自入职之日起连续工作满 12 个月，开始享有带薪年假… | 第 2 条 quote 不是语料子串：年假天数按累计工龄分档确定：累计工龄满 3 年的，年假 15 天；满 5 年的，…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我出差回来晚了，报销最晚多久要交？还有，客户合同归机密数据，发给合作方要谁审批？">我出差回来晚了，报销最晚多久要交？还有，客户合同归机密数据，发给合作方要谁审批？</td>
+          
+          <td data-content="edge-02">edge-02</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;报销须在费用发生后30日内提交，出差以行程结束之日起算；机密数据外发需分管副总审批，并加密传输并在系统登记。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;6.1&quot;,&quot;quote&quot;:&quot;费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算&quot;},{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加密传输并在系统登记 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算… | 第 2 条 quote 不是语料子串：| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;报销须在费用发生后30日内提交，出差以行程结束之日起算；机密数据外发需分管副总审批，并加密传输并在系统登记。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;6.1&quot;,&quot;quote&quot;:&quot;费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算&quot;},{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加密传输并在系统登记 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：费用发生后应在 30 日内提交报销申请，出差费用以行程结束之日起算… | 第 2 条 quote 不是语料子串：| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我累计工龄 2 年 8 个月，今年年假一共能休几天？">我累计工龄 2 年 8 个月，今年年假一共能休几天？</td>
+          
+          <td data-content="edge-03">edge-03</td>
+          
+          <td data-content="[FAIL] (0.71)
+
+{&quot;answer&quot;:&quot;按累计工龄折算，今年年假为 13 天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;累计工龄未满 3 年的，按 15 天乘以实际累计工龄占 3 年的比例折算，折算后不足 1 天的部分舍去&quot;}]}
+
+Fail Reason: answer 中数字无法在 citations.quote 中找到：13（answer 数字：13）">[FAIL] (0.71)
+
+{&quot;answer&quot;:&quot;按累计工龄折算，今年年假为 13 天。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;hr-handbook.md&quot;,&quot;section&quot;:&quot;3.2&quot;,&quot;quote&quot;:&quot;累计工龄未满 3 年的，按 15 天乘以实际累计工龄占 3 年的比例折算，折算后不足 1 天的部分舍去&quot;}]}
+
+Fail Reason: answer 中数字无法在 citations.quote 中找到：13（answer 数字：13）</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="内部数据和机密数据对外发送，分别要谁审批，传输上有什么要求？">内部数据和机密数据对外发送，分别要谁审批，传输上有什么要求？</td>
+          
+          <td data-content="edge-04">edge-04</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;内部数据由部门负责人审批，机密数据由分管副总审批；传输时需加密传输并在系统登记。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 内部 | 客户名单及联系方式、内部流程文档、会议纪要 | 部门负责人 | 加密邮件或企业网盘 |&quot;},{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加密传输并在系统登记 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：| 内部 | 客户名单及联系方式、内部流程文档、会议纪要 | 部门负责人 | 加… | 第 2 条 quote 不是语料子串：| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;内部数据由部门负责人审批，机密数据由分管副总审批；传输时需加密传输并在系统登记。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 内部 | 客户名单及联系方式、内部流程文档、会议纪要 | 部门负责人 | 加密邮件或企业网盘 |&quot;},{&quot;doc&quot;:&quot;it-security.md&quot;,&quot;section&quot;:&quot;5.2&quot;,&quot;quote&quot;:&quot;| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加密传输并在系统登记 |&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：| 内部 | 客户名单及联系方式、内部流程文档、会议纪要 | 部门负责人 | 加… | 第 2 条 quote 不是语料子串：| 机密 | 源代码、财务数据、未发布的产品规划、客户合同 | 分管副总 | 加…</td>
+          
+        </tr>
+        
+        <tr>
+          
+          <td data-content="file://samples&#92;kb&#92;corpus&#92;_all.md">file://samples&#92;kb&#92;corpus&#92;_all.md</td>
+          
+          <td data-content="我在家办公，能报网费吗？">我在家办公，能报网费吗？</td>
+          
+          <td data-content="edge-05">edge-05</td>
+          
+          <td data-content="[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不能报销网络费用；远程办公可享受远程办公补贴，标准为每人每月200元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;7.2&quot;,&quot;quote&quot;:&quot;远程办公补贴按每人每月 200 元定额发放&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：远程办公补贴按每人每月 200 元定额发放…">[FAIL] (0.86)
+
+{&quot;answer&quot;:&quot;不能报销网络费用；远程办公可享受远程办公补贴，标准为每人每月200元。&quot;,&quot;refused&quot;:false,&quot;citations&quot;:[{&quot;doc&quot;:&quot;expense-policy.md&quot;,&quot;section&quot;:&quot;7.2&quot;,&quot;quote&quot;:&quot;远程办公补贴按每人每月 200 元定额发放&quot;}]}
+
+Fail Reason: 第 1 条 quote 不是语料子串：远程办公补贴按每人每月 200 元定额发放…</td>
+          
+        </tr>
+        
+      </tbody>
+    </table>
+  </body>
+</html>

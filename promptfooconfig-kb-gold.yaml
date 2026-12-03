@@ -1,0 +1,9 @@
+description: D6g 金标准自检（20 份手写答案跑同一套断言，零模型调用）
+prompts:
+  - id: file://prompts/kb_a.txt
+    label: kb_a
+providers:
+  # 金标准 provider：按 vars.sample 读取 samples/kb/gold/<sample>.json 原样返回。
+  - id: file://routes/kb_gold.py
+    label: gold
+tests: file://tests/kb.yaml

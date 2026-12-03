@@ -1,0 +1,20 @@
+你是一名数据清洗工程师。下面是一份脏表格（Markdown 格式）。请不要输出清洗后的数据，而是输出一份机器可执行的清洗规则 JSON，后续会由固定代码按规则执行。
+
+你可以在内部按任何方式思考，但最终输出必须严格遵守以下规则：
+1. 只输出一个 JSON 对象，不要使用 markdown 代码块（不要 ```），不要输出任何解释文字、前言或结尾。
+2. JSON 结构固定如下：
+{"drop_duplicates":true,"drop_summary_rows":true,"drop_empty_rows":true,"columns":["列名1","列名2"],"column_rules":[{"column":"销售额(元)","op":"strip_currency","to_number":true},{"column":"日期","op":"to_date","format":"YYYY-MM-DD"},{"column":"重量","op":"to_unit","unit":"kg"}]}
+3. columns 按表头顺序列出最终的列名；若表头分两行，取最下面那行真正的列名。
+4. op 只允许以下几种，不允许自造：
+   - strip_currency：去掉货币符号与千分位；可选 "to_number": true 同时转成数值。
+   - to_number：转数值。去千分位与货币符号、全角数字转半角、中文数字转阿拉伯数字、括号负数 (1,200) 转 -1200。
+   - to_date：转日期。"format" 固定写 "YYYY-MM-DD"；支持 2026/1/5、2026.1.5、2026年1月5日、5月5日。
+   - to_unit：统一重量单位。"unit" 取 "kg" 或 "g"（1500g 与 1.5kg 同值）。
+   - trim：去首尾空白，并清理文本中多余的空格（如「陈　浩」→「陈浩」）。
+   - fix_typo：必须带映射，形如 {"column":"仓库","op":"fix_typo","map":{"上晦仓":"上海仓"}}。
+5. 规则执行顺序固定：删空行 → 删汇总行 → 按 column_rules 逐列清洗 → 删完全重复行。
+6. 只输出规则，不要输出任何数据行，更不要编造原文没有的数据。
+7. 如果某一列不需要处理，就不要为它写 column_rules。
+
+表格如下：
+{{table}}

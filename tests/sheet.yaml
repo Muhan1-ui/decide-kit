@@ -1,0 +1,2446 @@
+# tests/sheet.yaml — 由 tools/gen_sheet_tests.py 从 samples/sheet/*.md 首行 GT 注释自动生成，勿手改。
+# 重新生成：python tools/gen_sheet_tests.py
+
+- description: "adversarial-01.md · 订单表 · 行数=16 · 修正=无"
+  vars:
+    table: file://samples/sheet/adversarial-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+
+- description: "adversarial-02.md · 订单表 · 行数=15 · 修正=1对"
+  vars:
+    table: file://samples/sheet/adversarial-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "D16", "alts": [{"kind": "blank", "v": "1036"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "adversarial-03.md · 订单表 · 行数=16 · 修正=1对"
+  vars:
+    table: file://samples/sheet/adversarial-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "B9", "alts": [{"kind": "blank", "v": "2026-02-30"}, {"kind": "value", "v": "2026-02-30"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "adversarial-04.md · 物料库存表 · 行数=16 · 修正=16对"
+  vars:
+    table: file://samples/sheet/adversarial-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1kg", "1kg", "0.5kg", "0.5kg", "2.6kg", "2.6kg", "0.15kg", "0.15kg", "0.08kg", "0.08kg", "0.02kg", "0.02kg", "0.03kg", "0.03kg", "1.1kg", "1.1kg"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-05.md · 订单表 · 行数=16 · 修正=4对"
+  vars:
+    table: file://samples/sheet/adversarial-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1000", "1000", "1000", "1000"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-06.md · 项目服务结算表 · 行数=14 · 修正=20对"
+  vars:
+    table: file://samples/sheet/adversarial-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 14;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2400", "1800", "12600", "3200", "8900", "2750", "7400", "1950", "18300", "5600", "1480", "4250", "6700", "设备小计费核对", "小计费代收项目", "小计费复核", "小计费结算", "小计费审计", "小计费用项复核", "小计费归档"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-07.md · 销售订单表 · 行数=14 · 修正=13对"
+  vars:
+    table: file://samples/sheet/adversarial-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 14;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["12600", "1200", "3400", "8600", "1250", "4800", "2180", "总计贸易有限公司", "合计达物流有限公司", "总计商贸有限公司", "小计达贸易有限公司", "总计物资有限公司", "合计成商贸有限公司"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-08.md · 订单表（拆行续行合并） · 行数=15 · 修正=5对"
+  vars:
+    table: file://samples/sheet/adversarial-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["SO-8804", "宁波海川物流", "标签纸", "237", "1780"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-09.md · 销售订单表（同单号不同金额） · 行数=16 · 修正=3对"
+  vars:
+    table: file://samples/sheet/adversarial-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["960", "1080", "1200"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-10.md · 销售订单表（合计字样商品） · 行数=16 · 修正=6对"
+  vars:
+    table: file://samples/sheet/adversarial-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "C1", "alts": [{"kind": "value", "v": "合计包装"}]}, {"coord": "C3", "alts": [{"kind": "value", "v": "合计包装袋"}]}, {"coord": "C5", "alts": [{"kind": "value", "v": "总计耗材包"}]}, {"coord": "C7", "alts": [{"kind": "value", "v": "合计包装盒"}]}, {"coord": "C9", "alts": [{"kind": "value", "v": "小计费标签"}]}, {"coord": "D17", "alts": [{"kind": "blank", "v": "21,460"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "adversarial-11.md · 对账明细表（括号负数） · 行数=16 · 修正=9对"
+  vars:
+    table: file://samples/sheet/adversarial-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["-1200", "-860", "-860", "-1200", "-1450", "-2300", "-380", "-5600", "-90"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "adversarial-12.md · 跨页销售表（重复表头） · 行数=16 · 修正=5对"
+  vars:
+    table: file://samples/sheet/adversarial-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["8800", "6700", "5900", "8300", "6400"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-01.md · 订单表 · 行数=14 · 修正=无"
+  vars:
+    table: file://samples/sheet/clean-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 14;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+
+- description: "clean-02.md · 门店销售流水表 · 行数=18 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 18;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-01-05", "1500", "2026-01-12"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-03.md · 物料库存表 · 行数=16 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1.5kg", "2.4kg", "上海仓"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-04.md · 费用报销明细表 · 行数=16 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["市场部", "技术部", "行政部"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-05.md · 区域销售业绩表 · 行数=12 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 12;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["12400", "10300", "13100"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-06.md · 员工薪资表 · 行数=16 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["李梅", "18000", "12500"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-07.md · 门店销售流水表 · 行数=18 · 修正=4对"
+  vars:
+    table: file://samples/sheet/clean-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 18;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-03-02", "2026-03-04", "-1200", "-680"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-08.md · 物料库存表 · 行数=16 · 修正=5对"
+  vars:
+    table: file://samples/sheet/clean-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1.5kg", "2.5kg", "2.4kg", "2.6kg", "0.03kg"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-09.md · 员工薪资表 · 行数=16 · 修正=9对"
+  vars:
+    table: file://samples/sheet/clean-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["陈浩", "15000", "上海分部", "上海分部", "9800", "12500", "13000", "9000", "19000"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-10.md · 区域门店销售表 · 行数=16 · 修正=7对"
+  vars:
+    table: file://samples/sheet/clean-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["华东", "华东", "华南", "华北", "-1200", "-760", "-450"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-11.md · 采购明细表 · 行数=16 · 修正=14对"
+  vars:
+    table: file://samples/sheet/clean-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "D1", "alts": [{"kind": "value", "v": "1200"}]}, {"coord": "D3", "alts": [{"kind": "value", "v": "1340"}]}, {"coord": "D4", "alts": [{"kind": "value", "v": "-1200"}]}, {"coord": "D5", "alts": [{"kind": "value", "v": "3450"}]}, {"coord": "D6", "alts": [{"kind": "value", "v": "860"}]}, {"coord": "D7", "alts": [{"kind": "value", "v": "2180.5"}, {"kind": "value", "v": "2180.50"}]}, {"coord": "D9", "alts": [{"kind": "value", "v": "-760"}]}, {"coord": "D10", "alts": [{"kind": "value", "v": "980"}]}, {"coord": "D11", "alts": [{"kind": "value", "v": "4320"}]}, {"coord": "D12", "alts": [{"kind": "value", "v": "1650"}]}, {"coord": "D13", "alts": [{"kind": "value", "v": "-2400"}]}, {"coord": "D14", "alts": [{"kind": "value", "v": "5000"}]}, {"coord": "D15", "alts": [{"kind": "value", "v": "1890"}]}, {"coord": "D16", "alts": [{"kind": "value", "v": "275"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "clean-12.md · 发货记录表 · 行数=16 · 修正=25对"
+  vars:
+    table: file://samples/sheet/clean-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "B3", "alts": [{"kind": "blank", "v": "上晦仓"}]}, {"coord": "C1", "alts": [{"kind": "value", "v": "陈浩"}]}, {"coord": "C2", "alts": [{"kind": "value", "v": "李娜"}]}, {"coord": "C4", "alts": [{"kind": "value", "v": "赵敏"}]}, {"coord": "C6", "alts": [{"kind": "value", "v": "孙丽"}]}, {"coord": "C8", "alts": [{"kind": "value", "v": "吴迪"}]}, {"coord": "C10", "alts": [{"kind": "value", "v": "冯磊"}]}, {"coord": "C12", "alts": [{"kind": "value", "v": "沈浩"}]}, {"coord": "C14", "alts": [{"kind": "value", "v": "杨帆"}]}, {"coord": "C16", "alts": [{"kind": "value", "v": "何平"}]}, {"coord": "D1", "alts": [{"kind": "value", "v": "120"}]}, {"coord": "D2", "alts": [{"kind": "value", "v": "85"}]}, {"coord": "D4", "alts": [{"kind": "value", "v": "150"}]}, {"coord": "D5", "alts": [{"kind": "value", "v": "90"}]}, {"coord": "D6", "alts": [{"kind": "value", "v": "320"}]}, {"coord": "D7", "alts": [{"kind": "value", "v": "60"}]}, {"coord": "D8", "alts": [{"kind": "value", "v": "45"}]}, {"coord": "D9", "alts": [{"kind": "value", "v": "110"}]}, {"coord": "D10", "alts": [{"kind": "value", "v": "230"}]}, {"coord": "D11", "alts": [{"kind": "value", "v": "75"}]}, {"coord": "D12", "alts": [{"kind": "value", "v": "180"}]}, {"coord": "D13", "alts": [{"kind": "value", "v": "95"}]}, {"coord": "D14", "alts": [{"kind": "value", "v": "260"}]}, {"coord": "D15", "alts": [{"kind": "value", "v": "140"}]}, {"coord": "D16", "alts": [{"kind": "value", "v": "80"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "clean-13.md · 客户信息表 · 行数=15 · 修正=16对"
+  vars:
+    table: file://samples/sheet/clean-13.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["南京 玄武区", "苏州 工业园区", "杭州 西湖区", "宁波 鄞州区", "合肥 蜀山区", "苏州 工业园区", "无锡 梁溪区", "上海 浦东新区", "常州 新北区", "嘉兴 南湖区", "温州 鹿城区", "绍兴 越城区", "台州 椒江区", "金华 婺城区", "湖州 吴兴区", "扬州 邗江区"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-14.md · 部门费用表 · 行数=11 · 修正=11对"
+  vars:
+    table: file://samples/sheet/clean-14.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 11;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1240", "8000", "960", "3480", "1860", "5200", "2750", "1320", "640", "880", "1500"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-15.md · 开票金额表 · 行数=15 · 修正=15对"
+  vars:
+    table: file://samples/sheet/clean-15.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1200", "1500", "860", "2050", "3200", "1450", "980", "2600", "1200", "720", "3150", "400", "1500", "660", "880"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-16.md · 门店销售流水表（重复单号） · 行数=15 · 修正=3对"
+  vars:
+    table: file://samples/sheet/clean-16.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-07-01", "1500", "1980"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-17.md · 部门费用明细表（全角金额） · 行数=16 · 修正=7对"
+  vars:
+    table: file://samples/sheet/clean-17.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1240", "360", "1800", "980", "2200", "750", "5600"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-18.md · 员工薪资表（两处重复） · 行数=16 · 修正=6对"
+  vars:
+    table: file://samples/sheet/clean-18.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["21000", "陈浩", "22500", "12800", "17600", "14100"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-19.md · 采购明细表（合计行） · 行数=15 · 修正=4对"
+  vars:
+    table: file://samples/sheet/clean-19.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "D1", "alts": [{"kind": "value", "v": "2400"}]}, {"coord": "D7", "alts": [{"kind": "value", "v": "3200"}]}, {"coord": "D12", "alts": [{"kind": "value", "v": "1800"}]}, {"coord": "D17", "alts": [{"kind": "blank", "v": "25,860"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "clean-20.md · 发货记录表（全角件数） · 行数=16 · 修正=7对"
+  vars:
+    table: file://samples/sheet/clean-20.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["120", "240", "180", "210", "260", "190", "230"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-21.md · 区域门店销售表（重复门店行） · 行数=17 · 修正=4对"
+  vars:
+    table: file://samples/sheet/clean-21.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 17;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["8800", "5900", "8300", "6400"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-22.md · 部门费用汇总表（合计行） · 行数=16 · 修正=6对"
+  vars:
+    table: file://samples/sheet/clean-22.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "D1", "alts": [{"kind": "value", "v": "1240"}]}, {"coord": "D5", "alts": [{"kind": "value", "v": "860"}]}, {"coord": "D7", "alts": [{"kind": "value", "v": "5600"}]}, {"coord": "D11", "alts": [{"kind": "value", "v": "2340"}]}, {"coord": "D14", "alts": [{"kind": "value", "v": "680"}]}, {"coord": "D17", "alts": [{"kind": "blank", "v": "53,650"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "clean-23.md · 销售订单表（重复与合计） · 行数=14 · 修正=4对"
+  vars:
+    table: file://samples/sheet/clean-23.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 14;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_GROUPS = [{"coord": "D3", "alts": [{"kind": "value", "v": "460"}]}, {"coord": "D10", "alts": [{"kind": "value", "v": "620"}]}, {"coord": "D13", "alts": [{"kind": "value", "v": "1200"}]}, {"coord": "D16", "alts": [{"kind": "blank", "v": "18,760"}]}];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '').trim();
+        const seen = v => cells.some(c => c.includes(norm(v)));
+        const fails = [];
+        GT_GROUPS.forEach(g => {
+          const ok = g.alts.some(a => a.kind === 'blank' ? !seen(a.v) : seen(a.v));
+          if (!ok) fails.push(g.coord + '=' + g.alts.map(a =>
+            a.kind === 'blank' ? ('置空(原值 ' + a.v + ' 仍出现)') : a.v).join('|'));
+        });
+        if (fails.length)
+          return { pass: false, score: 0, reason: 'GT 修正未满足：' + fails.join(' ; ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正全部满足：' + GT_GROUPS.length + ' 组' };
+
+- description: "clean-24.md · 物料库存表（两处重复） · 行数=18 · 修正=8对"
+  vars:
+    table: file://samples/sheet/clean-24.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 18;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["120", "360", "96", "480", "110", "500", "180", "130"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "clean-25.md · 客户信息表（全角空格） · 行数=16 · 修正=2对"
+  vars:
+    table: file://samples/sheet/clean-25.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["李娜", "陈浩"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-01.md · 订单表 · 行数=60 · 修正=无"
+  vars:
+    table: file://samples/sheet/edge-01.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 60;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+
+- description: "edge-02.md · 区域销售业绩表 · 行数=18 · 修正=2对"
+  vars:
+    table: file://samples/sheet/edge-02.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 18;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["8000", "10193"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-03.md · 订单表 · 行数=16 · 修正=3对"
+  vars:
+    table: file://samples/sheet/edge-03.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["江苏省南京市 玄武区", "1200", "1540"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-04.md · 物料库存表 · 行数=16 · 修正=10对"
+  vars:
+    table: file://samples/sheet/edge-04.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["120", "200", "350", "150", "1800", "430", "3500", "900", "0.5kg", "0.01kg"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-05.md · 费用明细表 · 行数=16 · 修正=9对"
+  vars:
+    table: file://samples/sheet/edge-05.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-05-03", "2026-05-04", "2026-05-05", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-13", "2026-05-14", "2026-05-15"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-06.md · 资金流水表 · 行数=16 · 修正=13对"
+  vars:
+    table: file://samples/sheet/edge-06.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-15", "2026-01-16", "2026-01-17", "2026-01-18", "2026-01-20"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-07.md · 区域门店销售表 · 行数=15 · 修正=10对"
+  vars:
+    table: file://samples/sheet/edge-07.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["华东", "华东", "华北", "华北", "华南", "华南", "西南", "西南", "华中", "华中"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-08.md · 订单表 · 行数=15 · 修正=10对"
+  vars:
+    table: file://samples/sheet/edge-08.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 15;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["1600", "2640", "1080", "1350", "1250", "800", "1120", "1575", "1260", "1190"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-09.md · 商品价目表（全角半角混用） · 行数=16 · 修正=20对"
+  vars:
+    table: file://samples/sheet/edge-09.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["128", "89", "149", "239", "399", "560", "29", "260", "480", "680", "320", "199", "45", "28", "15", "18", "12", "78", "120", "16"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-10.md · 服务费结算表（约数金额） · 行数=16 · 修正=9对"
+  vars:
+    table: file://samples/sheet/edge-10.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["860", "1200", "980", "2300", "1800", "620", "3200", "380", "760"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-11.md · 项目计划表（年月日期） · 行数=16 · 修正=16对"
+  vars:
+    table: file://samples/sheet/edge-11.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-12.md · 合同金额表（万元混用） · 行数=16 · 修正=8对"
+  vars:
+    table: file://samples/sheet/edge-12.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["12000", "8600", "15000", "23000", "6200", "32000", "4800", "56000"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };
+
+- description: "edge-13.md · 发货备注表（单元格换行） · 行数=16 · 修正=9对"
+  vars:
+    table: file://samples/sheet/edge-13.md
+  assert:
+    - type: is-json
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const fails = [];
+        if (!Array.isArray(o.rows)) fails.push('rows 不是数组');
+        else if (o.rows.length === 0) fails.push('rows 是空数组');
+        else o.rows.forEach((r, i) => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) fails.push('第 ' + (i + 1) + ' 行不是对象');
+          else if (Object.keys(r).length === 0) fails.push('第 ' + (i + 1) + ' 行没有任何列');
+        });
+        if (!Array.isArray(o.changes)) fails.push('changes 不是数组');
+        if (fails.length) return { pass: false, score: 0, reason: '结构检查失败：' + fails.join(' | ') };
+        return { pass: true, score: 1, reason: '结构检查通过：rows ' + o.rows.length + ' 行，changes ' + o.changes.length + ' 条' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_ROWS = 16;
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        if (rows.length !== GT_ROWS)
+          return { pass: false, score: 0, reason: 'rows 有 ' + rows.length + ' 行，GT=' + GT_ROWS };
+        return { pass: true, score: 1, reason: 'rows 有 ' + rows.length + ' 行，与 GT 一致' };
+    - type: javascript
+      value: |
+        let o;
+        try { o = JSON.parse(output); } catch (e) { return { pass: false, score: 0, reason: 'JSON.parse 失败: ' + e.message }; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return { pass: false, score: 0, reason: '顶层不是 JSON 对象' };
+        const GT_VALS = ["补货", "当日发", "轻放", "当日发", "需两人", "轻放", "补货", "需两人", "当日发"];
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        const cells = [];
+        rows.forEach(r => {
+          if (r && typeof r === 'object' && !Array.isArray(r)) {
+            Object.keys(r).forEach(k => cells.push(String(r[k] == null ? '' : r[k]).replace(/,/g, '')));
+          }
+        });
+        const norm = v => String(v).replace(/,/g, '');
+        const missing = GT_VALS.filter(v => !cells.some(c => c.includes(norm(v))));
+        if (missing.length)
+          return { pass: false, score: 0, reason: 'GT 修正值未出现在任何单元格：' + missing.join(' , ') + '；单元格样例：' + cells.slice(0, 8).join(' | ') };
+        return { pass: true, score: 1, reason: 'GT 修正值全部出现：' + GT_VALS.join(' , ') };

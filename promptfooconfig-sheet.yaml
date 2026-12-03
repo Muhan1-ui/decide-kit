@@ -1,0 +1,17 @@
+description: D5 表格清洗 A/B
+prompts:
+  - id: file://prompts/sheet_a.txt
+    label: sheet_a
+  - id: file://prompts/sheet_b.txt
+    label: sheet_b
+providers:
+  # 自写 python provider：请求姿势与 routes/contract_a.py 一致（reasoning.effort=none + max_tokens 8000）
+  # route-a：模型直接给出清洗后的数据；route-b：模型只出规则，由固定 Python 代码执行
+  - id: file://routes/sheet_a.py
+    label: route-a
+    prompts: [sheet_a]
+  - id: file://routes/sheet_b.py
+    label: route-b
+    prompts: [sheet_b]
+# 由 tools/gen_sheet_tests.py 从样本首行 GT 注释生成
+tests: file://tests/sheet.yaml

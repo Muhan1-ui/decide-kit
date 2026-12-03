@@ -1,0 +1,17 @@
+description: D10b 场景8 简历初筛 A/B（直接打分 vs 打分卡两段式）
+prompts:
+  - id: file://prompts/resume_a.txt
+    label: resume_a
+  - id: file://prompts/resume_b.txt
+    label: resume_b
+providers:
+  # 路线 A：JD + 简历一次给模型，由模型直接打分（请求姿势同 routes/contract_a.py）
+  - id: file://routes/resume_a.py
+    label: resume-direct
+    prompts: [resume_a]
+  # 路线 B：先拆 JD 清单，再逐项判定后映射成统一契约
+  - id: file://routes/resume_b.py
+    label: resume-rubric
+    prompts: [resume_b]
+# 由 tools/gen_resume_tests.py 从 samples/resume/test/*.md 首行 GT 注释生成
+tests: file://tests/resume.yaml

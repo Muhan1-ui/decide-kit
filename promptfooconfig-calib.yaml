@@ -1,0 +1,16 @@
+description: D3c 合同场景 2×2 消融（校准版 A2/B2）
+prompts:
+  - id: file://prompts/contract_a.txt
+    label: contract_a
+  - id: file://prompts/contract_b.txt
+    label: contract_b
+providers:
+  # D3c：与 promptfooconfig.yaml 结构相同，仅 provider 换成校准版
+  # A2 = 单段式 + 风险分级口径；B2 = 两段式 + 风险分级口径（第二阶段）+ 第一阶段 max_tokens 16000
+  - id: file://routes/contract_a2.py
+    label: route-a2
+    prompts: [contract_a]
+  - id: file://routes/contract_b2.py
+    label: route-b2
+    prompts: [contract_b]
+tests: file://tests/contract.yaml

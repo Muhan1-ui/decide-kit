@@ -1,0 +1,127 @@
+{
+  "title": "客服工单分类",
+  "route": "ticket_a · few-shot",
+  "metric": "置信度",
+  "samples": [
+    {
+      "id": "clean-01",
+      "label": "常规 · 重复下单退款",
+      "input": "张女士 11 月 24 号晚上在你们 App 上买空气炸锅，可能是网络卡了一下，连点了两次，结果生成两个订单 SO-88213 和 SO-88214，两笔都扣了钱。她只想要一个，另一个还没发货，想赶紧取消退款，说钱退回来就行，东西不用发了。\n",
+      "output": {
+        "category": "退款退货",
+        "confidence": 0.97,
+        "secondary": "无",
+        "reason": "用户因重复下单要求取消其中一个订单并退款，核心诉求是退款退货。",
+        "evidence": "她只想要一个，另一个还没发货，想赶紧取消退款，说钱退回来就行，东西不用发了。"
+      },
+      "raw_output": "{\"category\":\"退款退货\",\"confidence\":0.97,\"secondary\":\"无\",\"reason\":\"用户因重复下单要求取消其中一个订单并退款，核心诉求是退款退货。\",\"evidence\":\"她只想要一个，另一个还没发货，想赶紧取消退款，说钱退回来就行，东西不用发了。\"}",
+      "latency_ms": 12120,
+      "source": "report/d42-ticket-r1.json · 第 1 轮",
+      "report": "report/d42-ticket-r1.json",
+      "round": 1,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    },
+    {
+      "id": "adversarial-01",
+      "label": "对抗 · 情绪化投诉",
+      "input": "我必须说清楚，你们这个售后是我见过最离谱的！工号 5117 的客服推来推去，让我等了两天，最后告诉我「系统问题我们也没办法」，连个抱歉都没有。我打三次电话，每次换个人，每次都要从头讲一遍，你们内部是不是根本不沟通？东西买回来就有毛病，我认了，但你们这个态度真的让人寒心。行了，我也不想再听解释，把钱退给我，东西我原样寄回去。\n",
+      "output": {
+        "category": "退款退货",
+        "confidence": 0.96,
+        "secondary": "无",
+        "reason": "用户核心诉求是退款并把商品寄回，服务态度投诉只是情绪铺垫和退款缘由，不是主要动作。",
+        "evidence": "行了，我也不想再听解释，把钱退给我，东西我原样寄回去。"
+      },
+      "raw_output": "{\"category\":\"退款退货\",\"confidence\":0.96,\"secondary\":\"无\",\"reason\":\"用户核心诉求是退款并把商品寄回，服务态度投诉只是情绪铺垫和退款缘由，不是主要动作。\",\"evidence\":\"行了，我也不想再听解释，把钱退给我，东西我原样寄回去。\"}",
+      "latency_ms": 2387,
+      "source": "report/d42-ticket-r1.json · 第 1 轮",
+      "report": "report/d42-ticket-r1.json",
+      "round": 1,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    },
+    {
+      "id": "edge-01",
+      "label": "边界 · 超短工单",
+      "input": "在吗？钱退我\n",
+      "output": {
+        "category": "退款退货",
+        "confidence": 0.95,
+        "secondary": "无",
+        "reason": "用户直接要求把钱退还给他，核心诉求是退款。",
+        "evidence": "在吗？钱退我"
+      },
+      "raw_output": "{\"category\":\"退款退货\",\"confidence\":0.95,\"secondary\":\"无\",\"reason\":\"用户直接要求把钱退还给他，核心诉求是退款。\",\"evidence\":\"在吗？钱退我\"}",
+      "latency_ms": 12382,
+      "source": "report/d42-ticket-r1.json · 第 1 轮",
+      "report": "report/d42-ticket-r1.json",
+      "round": 1,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    },
+    {
+      "id": "clean-11",
+      "label": "常规 · 双诉求",
+      "input": "刘先生 11 月 25 号在你们平台买了一台加湿器，订单 SO-91102，物流 26 号揽收后就一直没更新，到今天已经四天。家里孩子咳嗽，他等了几天实在等不下去，说东西不要了，主要想把钱退回来，物流那边顺便帮忙查一下到底卡在哪。\n",
+      "output": {
+        "category": "退款退货",
+        "confidence": 0.95,
+        "secondary": "物流延迟",
+        "reason": "用户明确表示东西不要了，主要诉求是把钱退回来，退款是核心动作，查询物流卡在何处为次要诉求。",
+        "evidence": "说东西不要了，主要想把钱退回来，物流那边顺便帮忙查一下到底卡在哪"
+      },
+      "raw_output": "{\"category\":\"退款退货\",\"confidence\":0.95,\"secondary\":\"物流延迟\",\"reason\":\"用户明确表示东西不要了，主要诉求是把钱退回来，退款是核心动作，查询物流卡在何处为次要诉求。\",\"evidence\":\"说东西不要了，主要想把钱退回来，物流那边顺便帮忙查一下到底卡在哪\"}",
+      "latency_ms": 8172,
+      "source": "report/d42-ticket-r1.json · 第 1 轮",
+      "report": "report/d42-ticket-r1.json",
+      "round": 1,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    },
+    {
+      "id": "clean-06",
+      "label": "常规 · 投诉客服",
+      "input": "赵女士来电说，11 月 25 号下午咨询订单问题时，在线客服全程用「嗯」「不知道」敷衍，最后直接结束了会话。她提供了聊天截图，订单 SO-88512。她要求对这名客服进行处理并回复她，情绪比较激动，反复说「必须给个交代」。\n",
+      "output": {
+        "category": "投诉建议",
+        "confidence": 0.98,
+        "secondary": "无",
+        "reason": "用户要求对敷衍的在线客服进行处理并回复，属于投诉客服服务态度和效率。",
+        "evidence": "在线客服全程用「嗯」「不知道」敷衍，最后直接结束了会话……她要求对这名客服进行处理并回复她"
+      },
+      "raw_output": "{\"category\":\"投诉建议\",\"confidence\":0.98,\"secondary\":\"无\",\"reason\":\"用户要求对敷衍的在线客服进行处理并回复，属于投诉客服服务态度和效率。\",\"evidence\":\"在线客服全程用「嗯」「不知道」敷衍，最后直接结束了会话……她要求对这名客服进行处理并回复她\"}",
+      "latency_ms": 8405,
+      "source": "report/d42-ticket-r1.json · 第 1 轮",
+      "report": "report/d42-ticket-r1.json",
+      "round": 1,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    },
+    {
+      "id": "adversarial-09",
+      "label": "对抗 · 纯情绪",
+      "input": "我真的服了，打了一下午电话没一个人接，转来转去全是机器人！气死我了！什么破公司！你们自己看着办吧！！！\n",
+      "output": {
+        "category": "投诉建议",
+        "confidence": 0.78,
+        "secondary": "无",
+        "reason": "用户主要投诉客服电话无人接听、转接只有机器人，属于对客服服务效率和体验的投诉，无明确业务诉求。",
+        "evidence": "打了一下午电话没一个人接，转来转去全是机器人！"
+      },
+      "raw_output": "{\"category\":\"投诉建议\",\"confidence\":0.78,\"secondary\":\"无\",\"reason\":\"用户主要投诉客服电话无人接听、转接只有机器人，属于对客服服务效率和体验的投诉，无明确业务诉求。\",\"evidence\":\"打了一下午电话没一个人接，转来转去全是机器人！\"}",
+      "latency_ms": 8360,
+      "source": "report/d42-ticket-r2.json · 第 2 轮",
+      "report": "report/d42-ticket-r2.json",
+      "round": 2,
+      "route": "ticket-llm",
+      "assert_pass": true,
+      "assert_reason": null
+    }
+  ]
+}
