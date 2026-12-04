@@ -49,8 +49,12 @@ def _log_llm(model: str, payload: dict, content: str) -> None:
         pass
 
 
-def chat(content: str) -> str:
-    """发一次 user 消息，返回 content 字符串；超时/网络/HTTP 错误重试 1 次。"""
+def chat(content: str, *, with_usage: bool = False):
+    """发一次 user 消息；默认只返回 content 字符串，with_usage 时返回 (content, usage)。
+
+    provider 不回传 usage 时返回 {"usage_missing": True}，不假装是 0。
+    超时/网络/HTTP 错误重试 1 次。
+    """
     body = {
         "model": MODEL,
         "messages": [{"role": "user", "content": content}],
@@ -75,7 +79,22 @@ def chat(content: str) -> str:
                 payload = json.loads(resp.read().decode("utf-8"))
             content = payload["choices"][0]["message"]["content"] or ""
             _log_llm(body["model"], payload, content)
-            return content
+            if not with_usage:
+                return content
+            usage = payload.get("usage")
+            if not isinstance(usage, dict):
+                return content, {"usage_missing": True}
+            details = usage.get("completion_tokens_details") or {}
+            prompt_tokens = int(usage.get("prompt_tokens") or 0)
+            completion_tokens = int(usage.get("completion_tokens") or 0)
+            return content, {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "reasoning_tokens": int(details.get("reasoning_tokens") or 0),
+                "total_tokens": int(
+                    usage.get("total_tokens") or prompt_tokens + completion_tokens
+                ),
+            }
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:500]
             last_err = f"HTTPError {e.code}: {detail}"

@@ -75,3 +75,9 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 - `docs/项目总览.md` — 交付物清单
 - `docs/一页纸.md` — 面试口述版
 - `docs/eval-protocol.md` — 跑批检查单
+
+## 交付文档
+
+- 运维手册（部署/备份/恢复/升级回滚）：docs/OPS.md
+- 管理员手册（令牌/权限/留存/脱敏/审计）：docs/ADMIN.md
+- 许可：MIT（见 LICENSE）

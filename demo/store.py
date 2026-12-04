@@ -7,7 +7,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 DB_PATH = os.environ.get("DECIDEKIT_DB") or str(
@@ -34,6 +34,18 @@ CREATE TABLE IF NOT EXISTS audit (
     operator TEXT,
     detail TEXT
 );
+CREATE TABLE IF NOT EXISTS usage (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT,
+    role TEXT,
+    model TEXT,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    reasoning_tokens INTEGER,
+    latency_ms INTEGER,
+    usage_missing INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage(ts);
 """
 
 
@@ -196,6 +208,99 @@ def audit_events(limit: int | None = 50, newest_first: bool = True, conn=None) -
         }
         for r in rows
     ]
+
+
+PRICING_FILE = Path(__file__).resolve().parent.parent / "config" / "pricing.yaml"
+
+
+def _pricing() -> dict:
+    """逐行解析 pricing.yaml 的 key: value；读不到按 0 计，不改用 yaml 库。"""
+    rates = {"in_per_1m": 0.0, "out_per_1m": 0.0}
+    try:
+        lines = PRICING_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return rates
+    for line in lines:
+        key, sep, value = line.partition(":")
+        key = key.strip()
+        if not sep or key not in rates:
+            continue
+        try:
+            rates[key] = float(value.strip())
+        except ValueError:
+            continue
+    return rates
+
+
+def append_usage(
+    role: str,
+    model: str,
+    usage: dict,
+    latency_ms: int,
+    ts: str | None = None,
+) -> None:
+    """记一次模型调用的用量；usage_missing 的调用单独标出来，不混成 0 token。"""
+    usage = usage or {}
+    missing = 1 if usage.get("usage_missing") else 0
+    with _write() as c:
+        c.execute(
+            "INSERT INTO usage(ts, role, model, prompt_tokens, completion_tokens, "
+            "reasoning_tokens, latency_ms, usage_missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                ts or _now(),
+                role,
+                model,
+                int(usage.get("prompt_tokens") or 0),
+                int(usage.get("completion_tokens") or 0),
+                int(usage.get("reasoning_tokens") or 0),
+                int(latency_ms or 0),
+                missing,
+            ),
+        )
+
+
+def sum_usage(days: int = 7) -> dict:
+    """最近 N 天（含今天）的用量汇总；缺数据的日期不出行。"""
+    rates = _pricing()
+    days = max(int(days), 1)
+    cutoff = (datetime.now() - timedelta(days=days - 1)).date().isoformat()
+    totals = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0,
+              "usage_missing_calls": 0}
+    by_role: dict = {}
+    by_day: dict = {}
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT substr(ts, 1, 10) AS day, role, "
+            "SUM(CASE WHEN usage_missing = 0 THEN prompt_tokens ELSE 0 END), "
+            "SUM(CASE WHEN usage_missing = 0 THEN completion_tokens ELSE 0 END), "
+            "COUNT(*), SUM(usage_missing) "
+            "FROM usage WHERE substr(ts, 1, 10) >= ? "
+            "GROUP BY day, role ORDER BY day",
+            (cutoff,),
+        ).fetchall()
+    for day, role, prompt, completion, calls, missing in rows:
+        prompt, completion, calls, missing = (
+            int(prompt or 0), int(completion or 0), int(calls or 0), int(missing or 0)
+        )
+        for bucket in (
+            totals,
+            by_role.setdefault(role, {"calls": 0, "prompt_tokens": 0,
+                                      "completion_tokens": 0,
+                                      "usage_missing_calls": 0}),
+        ):
+            bucket["calls"] += calls
+            bucket["prompt_tokens"] += prompt
+            bucket["completion_tokens"] += completion
+            bucket["usage_missing_calls"] += missing
+        row = by_day.setdefault(day, {"day": day, "calls": 0, "cost_usd": 0.0})
+        row["calls"] += calls
+        row["cost_usd"] = round(
+            row["cost_usd"]
+            + prompt / 1e6 * rates["in_per_1m"]
+            + completion / 1e6 * rates["out_per_1m"],
+            6,
+        )
+    return {**totals, "by_role": by_role, "by_day": [by_day[d] for d in sorted(by_day)]}
 
 
 def import_audit_jsonl(path) -> int:

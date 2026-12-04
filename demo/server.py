@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "routes"))
 sys.path.insert(0, str(ROOT / "demo"))
 
 import ingest  # noqa: E402
+import redact  # noqa: E402
 import store  # noqa: E402
 
 from ticket_a import chat as ticket_chat  # noqa: E402
@@ -40,6 +41,7 @@ from resume_a import chat as resume_chat  # noqa: E402
 from invoice_a import chat as invoice_chat  # noqa: E402
 
 PROMPT_DIR = ROOT / "prompts"
+PRICING_FILE = ROOT / "config" / "pricing.yaml"
 
 TICKET_TPL = (PROMPT_DIR / "ticket_a.txt").read_text(encoding="utf-8")
 RESUME_TPL = (PROMPT_DIR / "resume_a.txt").read_text(encoding="utf-8")
@@ -217,18 +219,39 @@ def _parse_json(raw: str) -> dict:
     return obj
 
 
+def _model_name(call) -> str:
+    """usage 表要记模型名；从聊天函数所属模块的 MODEL 常量取，取不到就空。"""
+    module = sys.modules.get(getattr(call, "__module__", "") or "")
+    return str(getattr(module, "MODEL", "") or "")
+
+
 def _run(kind: str, prompt: str, call) -> dict:
     t0 = time.perf_counter()
+    usage = None
     try:
-        raw = call(prompt)
+        try:
+            res = call(prompt, with_usage=True)
+        except TypeError:
+            # 旧签名（测试桩 / 第三方聊天函数）不收 with_usage：按缺失计量，不假装 0。
+            res = call(prompt)
+        if isinstance(res, tuple):
+            raw, usage = res
+        else:
+            raw, usage = res, {"usage_missing": True}
+        latency_ms = round((time.perf_counter() - t0) * 1000)
+        try:
+            store.append_usage(kind, _model_name(call), usage, latency_ms)
+        except Exception:  # noqa: BLE001
+            pass  # 计量失败不影响模型结果本身
         output = _parse_json(raw)
         return {
             "mode": "live",
             "ok": True,
             "kind": kind,
-            "latency_ms": round((time.perf_counter() - t0) * 1000),
+            "latency_ms": latency_ms,
             "output": output,
             "raw": raw,
+            "usage": usage,
         }
     except Exception as e:  # noqa: BLE001
         return {
@@ -237,25 +260,46 @@ def _run(kind: str, prompt: str, call) -> dict:
             "kind": kind,
             "latency_ms": round((time.perf_counter() - t0) * 1000),
             "error": f"{type(e).__name__}: {e}",
+            "usage": usage,
         }
 
 
+REDACT_ENABLED = os.environ.get("DECIDEKIT_REDACT", "on").strip().lower() != "off"
+_EMPTY_REDACTIONS = {"count": 0, "kinds": []}
+
+
+def _redact(role: str, text: str) -> tuple[str, dict]:
+    """送模前就地打码；开关关闭时原样返回，计数归零。"""
+    if not REDACT_ENABLED:
+        return text, dict(_EMPTY_REDACTIONS)
+    return redact.redact_for(role, text)
+
+
 def handle_ticket(text: str) -> dict:
-    prompt = TICKET_TPL.replace("{{ticket}}", text)
-    return _run("ticket", prompt, ticket_chat)
+    safe, redactions = _redact("ticket", text)
+    prompt = TICKET_TPL.replace("{{ticket}}", safe)
+    result = _run("ticket", prompt, ticket_chat)
+    result["redactions"] = redactions
+    return result
 
 
 def handle_resume(text: str, jd: str | None = None) -> dict:
     jd_text = (jd or "").strip()
     if not jd_text:
         raise ValueError("缺少岗位说明（JD）：简历筛选必须指定目标岗位的 JD")
-    prompt = RESUME_TPL.replace("{{jd}}", jd_text).replace("{{resume}}", text)
-    return _run("resume", prompt, resume_chat)
+    safe, redactions = _redact("resume", text)
+    prompt = RESUME_TPL.replace("{{jd}}", jd_text).replace("{{resume}}", safe)
+    result = _run("resume", prompt, resume_chat)
+    result["redactions"] = redactions
+    return result
 
 
 def handle_invoice(text: str) -> dict:
-    prompt = INVOICE_TPL.replace("{{invoice}}", text)
-    return _run("invoice", prompt, invoice_chat)
+    safe, redactions = _redact("invoice", text)
+    prompt = INVOICE_TPL.replace("{{invoice}}", safe)
+    result = _run("invoice", prompt, invoice_chat)
+    result["redactions"] = redactions
+    return result
 
 
 ROLES = ("ticket", "resume", "invoice")
@@ -398,8 +442,10 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
         "chars": body.get("chars") or 0,
         "pile": body.get("pile") or "",
         "latency_ms": body.get("latency_ms") or 0,
+        "usage": body.get("usage") or {},
         "output": body.get("output") or {},
         "conflicts": body.get("conflicts") or [],
+        "redactions": body.get("redactions") or dict(_EMPTY_REDACTIONS),
         "text": text[:2000],
         "text_truncated": len(text) > 2000,
         "created_at": datetime.now().isoformat(timespec="seconds"),
@@ -659,6 +705,66 @@ def api_audit(request: Request = None, limit: str = "50"):
     return {"ok": True, "items": items, "count": len(items), "total": total}
 
 
+def _pricing() -> dict:
+    """逐行解析 pricing.yaml 的 key: value；读不到按 0 计，不引入 yaml 库。"""
+    rates = {"in_per_1m": 0.0, "out_per_1m": 0.0, "currency": "USD"}
+    try:
+        lines = PRICING_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return rates
+    for line in lines:
+        key, sep, value = line.partition(":")
+        key = key.strip()
+        if not sep or key not in rates:
+            continue
+        value = value.strip().strip('"')
+        if key == "currency":
+            rates[key] = value or "USD"
+            continue
+        try:
+            rates[key] = float(value)
+        except ValueError:
+            continue
+    return rates
+
+
+def _usage_cost(prompt_tokens: int, completion_tokens: int, rates: dict) -> float:
+    return round(
+        prompt_tokens / 1e6 * rates["in_per_1m"]
+        + completion_tokens / 1e6 * rates["out_per_1m"],
+        6,
+    )
+
+
+@app.get("/api/usage")
+def api_usage(request: Request = None, days: int = 7):
+    """用量与成本汇总：仅 admin（AUTH=off 时 demo 身份即 admin）。"""
+    ident, deny = _auth_gate(request, "GET")
+    if deny:
+        return deny
+    if ident["role"] != "admin":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "当前身份无权查看用量"},
+        )
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        days = 7
+    days = max(1, min(days, 90))
+    summary = store.sum_usage(days)
+    rates = _pricing()
+    return {
+        "ok": True,
+        **summary,
+        "days": days,
+        "pricing": rates,
+        "total_cost_usd": _usage_cost(
+            summary["prompt_tokens"], summary["completion_tokens"], rates
+        ),
+    }
+
+
 @app.get("/api/health")
 def health():
     return {
@@ -670,6 +776,8 @@ def health():
         "rateLimit": {"max": RATE_MAX, "windowSec": RATE_WINDOW},
         "auth": "on" if AUTH_ENABLED else "off",
         "auth_source": AUTH_SOURCE,
+        "redact": "on" if REDACT_ENABLED else "off",
+        "usage": "on",
     }
 
 
@@ -705,6 +813,8 @@ def _ingest_and_run(
         ),
         "latency_ms": result.get("latency_ms", 0),
         "raw": result.get("raw", ""),
+        "usage": result.get("usage"),
+        "redactions": result.get("redactions") or dict(_EMPTY_REDACTIONS),
         "text": text[:6000],
     }
     if ok:

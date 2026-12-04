@@ -1237,3 +1237,324 @@ class AuditSingleSourceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RedactRulesTest(unittest.TestCase):
+    """送模前脱敏：长串优先级、金额不碰、角色专属规则。"""
+
+    def setUp(self):
+        import redact
+        self.redact = redact
+
+    def test_id_phone_email_are_masked(self):
+        text, meta = self.redact.redact_for(
+            "ticket",
+            "身份证 110101199003071234 手机 13812345678 邮箱 a@b.com",
+        )
+        self.assertIn("[身份证]", text)
+        self.assertIn("[手机号]", text)
+        self.assertIn("[邮箱]", text)
+        self.assertNotIn("110101199003071234", text)
+        self.assertNotIn("13812345678", text)
+        self.assertNotIn("a@b.com", text)
+        self.assertEqual(meta["count"], 3)
+        self.assertEqual(set(meta["kinds"]), {"id_card", "phone", "email"})
+
+    def test_account_masked_but_amounts_and_short_numbers_untouched(self):
+        text, meta = self.redact.redact_for(
+            "invoice",
+            "账号 6222021234567890123 金额 ¥1,234.56 税额 1000.00 "
+            "合计 1060 单号 1234567890",
+        )
+        self.assertIn("[账号]", text)
+        self.assertNotIn("6222021234567890123", text)
+        for keep in ("¥1,234.56", "1000.00", "1060", "1234567890"):
+            self.assertIn(keep, text)
+        self.assertEqual(meta["count"], 1)
+        self.assertEqual(meta["kinds"], ["bank_account"])
+
+    def test_invoice_masks_tax_id_and_keeps_names_and_amounts(self):
+        text, meta = self.redact.redact_for(
+            "invoice",
+            "纳税人识别号 91310000MA1FL1ABC2 销售方 甲公司 购买方 乙公司 "
+            "不含税 ¥1,234.56 税额 100.00 合计 ¥1,334.56",
+        )
+        self.assertIn("[纳税人识别号]", text)
+        self.assertNotIn("91310000MA1FL1ABC2", text)
+        for keep in ("甲公司", "乙公司", "¥1,234.56", "100.00", "¥1,334.56"):
+            self.assertIn(keep, text)
+        self.assertEqual(meta["kinds"], ["tax_id"])
+
+    def test_resume_masks_leading_name_but_keeps_years(self):
+        text, meta = self.redact.redact_for(
+            "resume",
+            "张三\n2018 年毕业，3 年经验，技能 Python",
+        )
+        self.assertTrue(text.startswith("[姓名]"))
+        self.assertIn("2018", text)
+        self.assertIn("3 年经验", text)
+        self.assertEqual(meta["kinds"], ["name"])
+
+
+class RedactPromptTest(unittest.TestCase):
+    """证明发出去的 prompt 已经是打码后的；开关关闭时原样发送。"""
+
+    def test_ticket_prompt_is_already_redacted(self):
+        captured = {}
+
+        def fake_chat(prompt):
+            captured["prompt"] = prompt
+            return '{"category": "咨询", "priority": "低", "confidence": 0.95}'
+
+        with mock.patch.object(server, "ticket_chat", side_effect=fake_chat):
+            server.handle_ticket("客户电话 13812345678，请回拨")
+        self.assertNotIn("13812345678", captured["prompt"])
+        self.assertIn("[手机号]", captured["prompt"])
+
+    def test_switch_off_sends_raw_text(self):
+        captured = {}
+
+        def fake_chat(prompt):
+            captured["prompt"] = prompt
+            return '{"category": "咨询", "priority": "低", "confidence": 0.95}'
+
+        with mock.patch.object(server, "ticket_chat", side_effect=fake_chat), \
+                mock.patch.object(server, "REDACT_ENABLED", False):
+            result = server.handle_ticket("客户电话 13812345678，请回拨")
+        self.assertIn("13812345678", captured["prompt"])
+        self.assertNotIn("[手机号]", captured["prompt"])
+        self.assertEqual(result["redactions"], {"count": 0, "kinds": []})
+
+
+class RedactTicketNameTest(unittest.TestCase):
+    """工单正文里的客户姓名也要打码，且不能把业务动词误当姓名。"""
+
+    def setUp(self):
+        import redact
+        self.redact = redact
+
+    def test_customer_name_before_business_verb_is_masked(self):
+        text, meta = self.redact.redact_for("ticket", "客户张三来电 13812345678")
+        self.assertIn("客户[姓名]来电", text)
+        self.assertNotIn("张三", text)
+        self.assertIn("[手机号]", text)
+        self.assertEqual(meta["count"], 2)
+        self.assertEqual(set(meta["kinds"]), {"name", "phone"})
+
+    def test_labeled_name_is_masked(self):
+        text, meta = self.redact.redact_for("ticket", "联系人：李四")
+        self.assertIn("联系人：[姓名]", text)
+        self.assertNotIn("李四", text)
+        self.assertEqual(meta["kinds"], ["name"])
+
+    def test_verb_after_customer_is_not_mistaken_for_name(self):
+        text, _ = self.redact.redact_for("ticket", "客户反映问题")
+        self.assertNotIn("[姓名]", text)
+        self.assertEqual(text, "客户反映问题")
+
+    def test_verb_after_customer2_is_not_mistaken_for_name(self):
+        text, _ = self.redact.redact_for("ticket", "客户投诉处理慢")
+        self.assertNotIn("[姓名]", text)
+        self.assertEqual(text, "客户投诉处理慢")
+
+    def test_resume_leading_name_still_masked(self):
+        text, meta = self.redact.redact_for("resume", "张三\n学历本科")
+        self.assertTrue(text.startswith("[姓名]"))
+        self.assertNotIn("张三", text)
+        self.assertEqual(meta["kinds"], ["name"])
+
+    def test_ticket_prompt_masks_name_and_phone_end_to_end(self):
+        captured = {}
+
+        def fake_chat(prompt):
+            captured["prompt"] = prompt
+            return '{"category": "咨询", "priority": "低", "confidence": 0.95}'
+
+        with mock.patch.object(server, "ticket_chat", side_effect=fake_chat):
+            result = server.handle_ticket("客户张三来电 13812345678")
+        self.assertNotIn("张三", captured["prompt"])
+        self.assertNotIn("13812345678", captured["prompt"])
+        self.assertIn("客户[姓名]来电", captured["prompt"])
+        self.assertGreaterEqual(result["redactions"]["count"], 2)
+
+
+# ---------------- token 用量与成本 ----------------
+
+import invoice_a  # noqa: E402
+
+
+class _FakeResponse:
+    """urlopen 的替身：只需要 read() 与上下文管理。"""
+
+    def __init__(self, payload):
+        self._body = json.dumps(payload).encode("utf-8")
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class UsageChatTest(unittest.TestCase):
+    """chat(with_usage=True) 回传用量；不传时仍是原来的字符串。"""
+
+    def test_with_usage_returns_tuple_and_default_returns_string(self):
+        payload = {
+            "choices": [{"message": {"content": '{"ok": 1}'}}],
+            "usage": {
+                "prompt_tokens": 123,
+                "completion_tokens": 45,
+                "completion_tokens_details": {"reasoning_tokens": 7},
+            },
+        }
+        with mock.patch.object(invoice_a, "_log_llm"), mock.patch.object(
+            invoice_a.urllib.request, "urlopen", return_value=_FakeResponse(payload)
+        ):
+            content, usage = invoice_a.chat("hi", with_usage=True)
+            plain = invoice_a.chat("hi")
+        self.assertEqual(content, '{"ok": 1}')
+        self.assertIsInstance(plain, str)
+        self.assertEqual(plain, '{"ok": 1}')
+        self.assertEqual(usage["prompt_tokens"], 123)
+        self.assertEqual(usage["completion_tokens"], 45)
+        self.assertEqual(usage["reasoning_tokens"], 7)
+        self.assertEqual(usage["total_tokens"], 168)
+
+    def test_missing_usage_field_is_not_reported_as_zero(self):
+        payload = {"choices": [{"message": {"content": "x"}}]}
+        with mock.patch.object(invoice_a, "_log_llm"), mock.patch.object(
+            invoice_a.urllib.request, "urlopen", return_value=_FakeResponse(payload)
+        ):
+            _, usage = invoice_a.chat("hi", with_usage=True)
+        self.assertEqual(usage, {"usage_missing": True})
+
+
+class UsageStoreTest(unittest.TestCase):
+    """usage 表写入与按天/角色汇总。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._db = store.DB_PATH
+        store.DB_PATH = str(pathlib.Path(self._tmp.name) / "decidekit.db")
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        self._tmp.cleanup()
+
+    def test_append_then_sum_counts_calls_and_tokens(self):
+        store.append_usage(
+            "invoice", "m", {"prompt_tokens": 1000, "completion_tokens": 500}, 1200
+        )
+        store.append_usage(
+            "ticket", "m", {"prompt_tokens": 20, "completion_tokens": 30}, 100
+        )
+        summary = store.sum_usage(7)
+        self.assertEqual(summary["calls"], 2)
+        self.assertEqual(summary["prompt_tokens"], 1020)
+        self.assertEqual(summary["completion_tokens"], 530)
+        self.assertEqual(summary["by_role"]["invoice"]["calls"], 1)
+        self.assertEqual(summary["by_role"]["ticket"]["prompt_tokens"], 20)
+        self.assertEqual(len(summary["by_day"]), 1)
+        self.assertEqual(summary["by_day"][0]["calls"], 2)
+
+    def test_cost_formula_uses_pricing_yaml(self):
+        store.append_usage(
+            "invoice", "m", {"prompt_tokens": 1000, "completion_tokens": 500}, 10
+        )
+        day = store.sum_usage(7)["by_day"][0]
+        # 1000/1e6*0.15 + 500/1e6*0.6 = 0.00045
+        self.assertAlmostEqual(day["cost_usd"], 0.00045, places=6)
+
+    def test_usage_missing_calls_are_counted_separately(self):
+        store.append_usage("invoice", "m", {"usage_missing": True}, 10)
+        summary = store.sum_usage(7)
+        self.assertEqual(summary["calls"], 1)
+        self.assertEqual(summary["usage_missing_calls"], 1)
+        self.assertEqual(summary["prompt_tokens"], 0)
+        self.assertEqual(summary["completion_tokens"], 0)
+
+
+class UsageApiTest(unittest.TestCase):
+    """/api/usage：viewer 403，admin 200 且字段齐全。"""
+
+    TOKENS = {
+        "tok-viewer": {"name": "vera", "role": "viewer"},
+        "tok-admin": {"name": "root", "role": "admin"},
+    }
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._tokens_file = server.TOKENS_FILE
+        self._auth = server.AUTH_ENABLED
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.TOKENS_FILE = self.tmp / "tokens.json"
+        server.TOKENS_FILE.write_text(json.dumps(self.TOKENS), encoding="utf-8")
+        server.AUTH_ENABLED = True
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        server.TOKENS_FILE = self._tokens_file
+        server.AUTH_ENABLED = self._auth
+        self._tmp.cleanup()
+
+    @staticmethod
+    def _req(token=None):
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        return types.SimpleNamespace(headers=headers)
+
+    def test_viewer_forbidden_admin_gets_full_summary(self):
+        store.append_usage(
+            "invoice", "m", {"prompt_tokens": 1000, "completion_tokens": 500}, 10
+        )
+        denied = server.api_usage(self._req("tok-viewer"), 7)
+        self.assertEqual(denied.status_code, 403)
+        body = server.api_usage(self._req("tok-admin"), 7)
+        self.assertTrue(body["ok"])
+        for key in (
+            "calls", "prompt_tokens", "completion_tokens", "usage_missing_calls",
+            "by_role", "by_day", "pricing", "total_cost_usd",
+        ):
+            self.assertIn(key, body)
+        self.assertEqual(body["calls"], 1)
+        self.assertEqual(body["pricing"]["currency"], "USD")
+        self.assertAlmostEqual(body["total_cost_usd"], 0.00045, places=6)
+
+
+class RunUsageTest(unittest.TestCase):
+    """_run() 每次模型调用都落一条 usage。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._db = store.DB_PATH
+        store.DB_PATH = str(pathlib.Path(self._tmp.name) / "decidekit.db")
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        self._tmp.cleanup()
+
+    def test_run_with_usage_chat_records_one_call(self):
+        def fake(content, *, with_usage=False):
+            usage = {"prompt_tokens": 12, "completion_tokens": 3,
+                     "reasoning_tokens": 0, "total_tokens": 15}
+            return ('{"a": 1}', usage) if with_usage else '{"a": 1}'
+
+        result = server._run("invoice", "x", fake)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["usage"]["prompt_tokens"], 12)
+        summary = store.sum_usage(7)
+        self.assertEqual(summary["calls"], 1)
+        self.assertEqual(summary["prompt_tokens"], 12)
+
+    def test_run_with_legacy_chat_records_usage_missing(self):
+        result = server._run("invoice", "x", lambda content: '{"a": 1}')
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["usage"], {"usage_missing": True})
+        summary = store.sum_usage(7)
+        self.assertEqual(summary["calls"], 1)
+        self.assertEqual(summary["usage_missing_calls"], 1)

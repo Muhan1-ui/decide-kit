@@ -85,3 +85,5 @@
 - D83 P1 前两条（2026-12-04）：存储层换 SQLite（WAL + BEGIN IMMEDIATE），3 进程并发写 120 条零丢失；审计收敛为单源并加 GET /api/audit（admin）；新增 requirements.txt 精确锁版本、.github/workflows/ci.yml（Python 3.12 + 拒绝静默失败）、scripts/preflight.ps1（五项自查，实测 exit 0）。未做：熔断/异步队列/指标；多主机部署时换 Postgres 只需替换 demo/store.py。
 - D84 CI 首跑修正（2026-12-04）：GitHub Actions 首次运行在 import server 阶段失败，根因是 requirements.txt 漏了 python-multipart（本机恰好全局装过）。补 python-multipart==0.0.32，并用 uv 新建干净 venv 只装 requirements 复跑通过。
 - D85 稳定化（2026-12-04）：/api/health 不被慢请求阻塞的用例改为「2.0s 慢请求 + 1.0s 绝对上限 + 小于慢请求一半的相对断言」，连跑 5 次全绿，消除首次 0.531s 抖动导致的假红风险。
+- D86 企业交付物（2026-12-04）：新增 MIT LICENSE、docs/OPS.md（含一次真实备份恢复演练的实测数字）、docs/ADMIN.md；脱敏网关（单向打码，金额不打）与 usage 计量（/api/usage，admin）在此前两轮已完成。
+- D87 合规与计量三件（2026-12-04）：①脱敏网关 demo/redact.py（身份证/手机号/邮箱/账号/纳税人识别号/姓名，单向打码，金额与业务目标字段不打；ticket 与 resume 都生效，误伤测试 `客户反映问题` 通过）；②用量计量 store.usage 表 + GET /api/usage（admin），provider 不回传时记 usage_missing 而不是记 0；③企业交付物 MIT LICENSE、docs/OPS.md（含 2026-12-04 真实备份恢复演练：32.0KB / 5 条记录 / 备份 5.5ms / 恢复 7.9ms / 校验 5-5、1-1）、docs/ADMIN.md。未做：静态加密（待定 SQLCipher 或加密卷）、SSO/OIDC。
