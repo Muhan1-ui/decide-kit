@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "routes"))
 sys.path.insert(0, str(ROOT / "demo"))
 
 import ingest  # noqa: E402
+import store  # noqa: E402
 
 from ticket_a import chat as ticket_chat  # noqa: E402
 from resume_a import chat as resume_chat  # noqa: E402
@@ -274,75 +275,37 @@ def _history_empty() -> dict:
 
 
 def _history_load_unlocked() -> dict:
-    """调用方必须已持有 _HISTORY_LOCK。损坏时不抛异常：改名 .bak 后重建。"""
-    if not HISTORY_FILE.exists():
-        return _history_empty()
-    try:
-        data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("顶层不是对象")
-    except Exception:  # noqa: BLE001
-        try:
-            HISTORY_FILE.replace(HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak"))
-        except OSError:
-            pass
-        return _history_empty()
-    base = _history_empty()
-    for k in ("invoice", "resume", "ticket"):
-        if isinstance(data.get(k), list):
-            base[k] = data[k]
-    return base
+    """从 SQLite 读出三个岗位的记录；顺序由 SQL 的 created_at DESC 决定。"""
+    data = _history_empty()
+    for role in ROLES:
+        data[role] = store.list_records(role)
+    return data
 
 
 def _history_save_unlocked(data: dict) -> None:
-    """调用方必须已持有 _HISTORY_LOCK。先写 .tmp 再 os.replace。"""
-    HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = HISTORY_FILE.with_name(HISTORY_FILE.name + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, HISTORY_FILE)
+    """把整份 dict 写回 SQLite（夹具/测试用；线上写路径走单条 upsert）。"""
+    for role in ROLES:
+        store.delete_all(role)
+        for item in data.get(role) or []:
+            if isinstance(item, dict) and item.get("id"):
+                store.upsert_record(role, item)
 
 
 def _audit_append(line: dict) -> bool:
-    """追加一行审计；失败只返回 False，由调用方决定是否上报。"""
+    """写一条审计；失败只返回 False，由调用方决定是否上报。"""
     try:
-        AUDIT_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(AUDIT_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(line, ensure_ascii=False) + "\n")
-            f.flush()
+        store.append_audit(line)
     except Exception:  # noqa: BLE001
         return False
     return True
 
 
 def _purge_expired_unlocked(now: datetime | None = None) -> int:
-    """调用方必须已持有 _HISTORY_LOCK。删除早于留存期的记录并返回条数。"""
+    """删除早于留存期的记录并返回条数；留存期按最后活动时间算。"""
     now = now or datetime.now()
     cutoff = now - timedelta(days=RETENTION_DAYS)
-    data = _history_load_unlocked()
-    removed = 0
-    for role in ROLES:
-        kept = []
-        for rec in data[role]:
-            # 留存期按最后活动时间算：改判过的老记录不能刚审完就被删。
-            stamps = []
-            for key in ("updated_at", "created_at"):
-                raw = rec.get(key)
-                if not raw:
-                    continue
-                try:
-                    stamps.append(datetime.fromisoformat(str(raw)))
-                except Exception:  # noqa: BLE001
-                    pass
-            if not stamps:
-                kept.append(rec)  # 解析不了的老记录保留，不让清理崩掉
-                continue
-            if max(stamps) < cutoff:
-                removed += 1
-                continue
-            kept.append(rec)
-        data[role] = kept
+    removed = store.purge_before(cutoff.isoformat(timespec="seconds"))
     if removed:
-        _history_save_unlocked(data)
         _audit_append({
             "ts": now.isoformat(timespec="seconds"),
             "action": "purge",
@@ -350,6 +313,34 @@ def _purge_expired_unlocked(now: datetime | None = None) -> int:
             "retention_days": RETENTION_DAYS,
         })
     return removed
+
+
+def _migrate_history() -> None:
+    """幂等迁移：库为空时把旧 JSON 逐条灌进 records，然后把源文件改名保留。"""
+    if not HISTORY_FILE.exists():
+        return
+    if store.list_records():
+        return
+    try:
+        data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("顶层不是对象")
+    except Exception as e:  # noqa: BLE001
+        print(f"[migrate] 读取 {HISTORY_FILE} 失败，跳过：{e}", file=sys.stderr)
+        return
+    moved = 0
+    for role in ROLES:
+        for item in data.get(role) or []:
+            if isinstance(item, dict) and item.get("id"):
+                store.upsert_record(role, item)
+                moved += 1
+    target = HISTORY_FILE.with_name(HISTORY_FILE.name + ".migrated")
+    try:
+        os.replace(HISTORY_FILE, target)
+    except OSError as e:
+        print(f"[migrate] 源文件改名失败（数据已迁移）：{e}", file=sys.stderr)
+        return
+    print(f"[migrate] {moved} 条已迁入 SQLite，源文件改为 {target.name}", file=sys.stderr)
 
 
 def _purge_expired(now: datetime | None = None) -> int:
@@ -365,6 +356,24 @@ def _purge_throttled(now: float | None = None) -> int:
         return 0
     _last_purge_at = now
     return _purge_expired()
+
+
+@app.on_event("startup")
+def _migrate_on_startup() -> None:
+    _migrate_history()
+
+
+@app.on_event("startup")
+def _import_audit_on_startup() -> None:
+    """历史 JSONL 一次性幂等导入；源文件原样保留作为证据。"""
+    if not AUDIT_FILE.exists():
+        return
+    try:
+        n = store.import_audit_jsonl(AUDIT_FILE)
+    except Exception as e:  # noqa: BLE001
+        print(f"[audit] 导入 {AUDIT_FILE} 失败，跳过：{e}", file=sys.stderr)
+        return
+    print(f"[audit] {n} 条历史审计已导入 SQLite", file=sys.stderr)
 
 
 @app.on_event("startup")
@@ -397,11 +406,10 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
     }
     try:
         with _HISTORY_LOCK:
-            data = _history_load_unlocked()
-            data[role].append(item)
-            if len(data[role]) > _HISTORY_MAX:
-                data[role] = data[role][-_HISTORY_MAX:]
-            _history_save_unlocked(data)
+            store.upsert_record(role, item)
+            # 超出每岗位上限的部分丢掉最旧的（list 已是 created_at DESC）。
+            for extra in store.list_records(role)[_HISTORY_MAX:]:
+                store.delete_one(role, extra["id"])
             try:
                 _purge_expired_unlocked()
             except Exception:  # noqa: BLE001
@@ -563,15 +571,10 @@ def _regrade(
     operator = operator or "anonymous"
 
     with _HISTORY_LOCK:
-        data = _history_load_unlocked()
-        idx = next(
-            (i for i, x in enumerate(data[role]) if str(x.get("id")) == eid),
-            None,
-        )
-        if idx is None:
+        item = store.get_record(role, eid)
+        if item is None:
             return 404, {"ok": False, "error": "记录不存在"}
 
-        item = data[role][idx]
         original_item = copy.deepcopy(item)
         before = item.get("output") if isinstance(item.get("output"), dict) else {}
         before = copy.deepcopy(before)
@@ -593,7 +596,7 @@ def _regrade(
             item["confirmed_by"] = operator
 
         try:
-            _history_save_unlocked(data)
+            store.upsert_record(role, item)
         except Exception:  # noqa: BLE001
             return 500, {"ok": False, "stage": "persist", "error": "主记录写入失败"}
 
@@ -609,13 +612,10 @@ def _regrade(
             "changed_fields": list(fields),
         }
         try:
-            with open(AUDIT_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(line, ensure_ascii=False) + "\n")
-                f.flush()
+            store.append_audit(line)
         except Exception:  # noqa: BLE001
-            data[role][idx] = original_item
             try:
-                _history_save_unlocked(data)
+                store.upsert_record(role, original_item)
             except Exception:  # noqa: BLE001
                 pass
             return 500, {
@@ -630,6 +630,33 @@ def _regrade(
             pass
 
     return 200, {"ok": True, "item": item, "conflicts": conflicts}
+
+
+def _audit_limit(value) -> int:
+    """默认 50，上限 500；非整数或非正数一律回落 50。"""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 50
+    if n < 1:
+        return 50
+    return min(n, 500)
+
+
+@app.get("/api/audit")
+def api_audit(request: Request = None, limit: str = "50"):
+    ident, deny = _auth_gate(request, "GET")
+    if deny:
+        return deny
+    if ident["role"] != "admin":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "当前身份无权查看审计"},
+        )
+    n = _audit_limit(limit)
+    items = store.audit_events(n)
+    total = len(store.audit_events(None))
+    return {"ok": True, "items": items, "count": len(items), "total": total}
 
 
 @app.get("/api/health")
@@ -768,11 +795,11 @@ def api_history(role: str, request: Request = None):
         return _history_role_error(role)
     # 只读流量也要过留存期；扫库本身按分钟节流。
     _purge_throttled()
-    with _HISTORY_LOCK:
-        data = _history_load_unlocked()
     if role == "all":
-        return {"ok": True, "groups": {r: _history_sorted(data[r], r) for r in ROLES}}
-    return {"ok": True, "items": _history_sorted(data[role], role)}
+        return {"ok": True, "groups": {
+            r: _history_sorted(store.list_records(r), r) for r in ROLES
+        }}
+    return {"ok": True, "items": _history_sorted(store.list_records(role), role)}
 
 
 @app.delete("/api/history/{role}")
@@ -784,11 +811,7 @@ def api_history_clear(role: str, request: Request = None):
         return _history_role_error(role)
     targets = ROLES if role == "all" else (role,)
     with _HISTORY_LOCK:
-        data = _history_load_unlocked()
-        removed = sum(len(data[t]) for t in targets)
-        for t in targets:
-            data[t] = []
-        _history_save_unlocked(data)
+        removed = sum(store.delete_all(t) for t in targets)
     audited = _audit_append({
         "ts": datetime.now().isoformat(timespec="seconds"),
         "action": "delete_all",
@@ -810,12 +833,7 @@ def api_history_delete_one(role: str, eid: str, request: Request = None):
     if role not in ROLES:
         return _history_role_error(role)
     with _HISTORY_LOCK:
-        data = _history_load_unlocked()
-        before = len(data[role])
-        data[role] = [x for x in data[role] if str(x.get("id")) != eid]
-        removed = before - len(data[role])
-        if removed:
-            _history_save_unlocked(data)
+        removed = 1 if store.delete_one(role, eid) else 0
     if not removed:
         return JSONResponse(status_code=404, content={"ok": False, "error": "记录不存在"})
     audited = _audit_append({

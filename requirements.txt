@@ -1,0 +1,5 @@
+# 项目只用标准库 sqlite3，不引入任何数据库驱动。
+# DECIDEKIT_* 环境变量清单见 README。
+fastapi==0.133.1
+uvicorn==0.41.0
+pydantic==2.13.4

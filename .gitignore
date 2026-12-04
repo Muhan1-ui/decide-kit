@@ -5,7 +5,7 @@ __pycache__/
 report/**/*.json
 report/d25-logs/
 report/d30-logs/
-demo/data/import-history.json
+demo/data/import-history.json*
 *.log
 .env
 .tmp*
@@ -14,3 +14,4 @@ logs/
 demo/data/audit.jsonl
 demo/data/rate.db*
 demo/data/tokens.json
+demo/data/*.db*

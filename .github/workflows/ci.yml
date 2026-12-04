@@ -1,0 +1,23 @@
+# 测试全部离线：不跑模型、不连网关，CI 不需要任何密钥或本地服务。
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - name: 拒绝静默失败
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests_unit -t . 2>&1 | tee /tmp/ut.log
+          if grep -qE '^(FAIL|ERROR):' /tmp/ut.log; then echo "检测到 FAIL/ERROR 行"; exit 1; fi

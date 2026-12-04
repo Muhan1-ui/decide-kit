@@ -58,6 +58,10 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 其余场景将 `-c` 换成对应配置：`promptfooconfig.yaml`（合同）、`promptfooconfig-calib.yaml`（合同 2×2 校准）、`promptfooconfig-meeting.yaml`、`promptfooconfig-sheet.yaml`、`promptfooconfig-kb.yaml`、`promptfooconfig-ticket.yaml`、`promptfooconfig-weekly.yaml`、`promptfooconfig-resume.yaml`。
 
+- 安装依赖：`python -m pip install -r requirements.txt`；若用 uv 建的虚拟环境没有 pip，改用 `uv pip install --python ./.venv/Scripts/python.exe -r requirements.txt`。
+- 环境变量：`DECIDEKIT_*`（`AUTH` / `RETENTION_DAYS` / `DB` / `RATE_DB`）。
+- 数据默认落在 `demo/data/decidekit.db`（SQLite WAL），首次启动会把老的 `import-history.json` 自动迁移。
+
 ## 本仓库未包含
 
 - `report/` 下的原始跑批结果 JSON 共 366MB 未入库（决策表每格数字均可从 `report/d38–d45-*.json` 复算，文件在本地保留）。

@@ -13,12 +13,14 @@ import types
 import unittest
 import urllib.request
 import zipfile
+from datetime import datetime, timedelta
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "demo"))
 
 import ingest  # noqa: E402
 import server  # noqa: E402
+import store  # noqa: E402
 
 
 def _xlsx(sheets):
@@ -119,11 +121,11 @@ class InvoicePileTest(unittest.TestCase):
 
 class PersistTest(unittest.TestCase):
     def test_history_write_failure_returns_500(self):
-        original = server.HISTORY_FILE
+        original = store.DB_PATH
         with tempfile.TemporaryDirectory() as tmp:
             blocker = pathlib.Path(tmp) / "blocker"
             blocker.write_text("not a directory", encoding="utf-8")
-            server.HISTORY_FILE = blocker / "import-history.json"
+            store.DB_PATH = str(blocker / "decidekit.db")
             try:
                 with mock.patch.object(
                     server,
@@ -132,7 +134,7 @@ class PersistTest(unittest.TestCase):
                 ):
                     status, body = server._ingest_and_run("ticket", "a.txt", b"hello")
             finally:
-                server.HISTORY_FILE = original
+                store.DB_PATH = original
         self.assertEqual(status, 500)
         self.assertIs(body["ok"], False)
         self.assertEqual(body["stage"], "persist")
@@ -149,11 +151,13 @@ class EndpointTest(unittest.TestCase):
         tmp_path = pathlib.Path(tmp.name)
 
         saved_rate_db = server.RATE_DB
+        saved_db = store.DB_PATH
         saved_history = server.HISTORY_FILE
         saved_audit = server.AUDIT_FILE
         saved_auth = server.AUTH_ENABLED
         saved_invoice = server.handle_invoice
         server.RATE_DB = tmp_path / "rate.db"
+        store.DB_PATH = str(tmp_path / "decidekit.db")
         server.HISTORY_FILE = tmp_path / "import-history.json"
         server.AUDIT_FILE = tmp_path / "audit.jsonl"
         server.AUTH_ENABLED = False
@@ -166,6 +170,7 @@ class EndpointTest(unittest.TestCase):
 
         def restore():
             server.RATE_DB = saved_rate_db
+            store.DB_PATH = saved_db
             server.HISTORY_FILE = saved_history
             server.AUDIT_FILE = saved_audit
             server.AUTH_ENABLED = saved_auth
@@ -240,8 +245,10 @@ class RegradeTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
         self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
         server.AUDIT_FILE = self.tmp / "audit.jsonl"
         out = _invoice()
@@ -262,13 +269,13 @@ class RegradeTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         server.AUDIT_FILE = self._audit_file
         self._tmp.cleanup()
 
     def _saved_item(self, eid="imp-1"):
-        data = json.loads(server.HISTORY_FILE.read_text(encoding="utf-8"))
-        return next(x for x in data["invoice"] if x["id"] == eid)
+        return store.get_record("invoice", eid)
 
     def test_regrade_success_bumps_version_and_recomputes_pile(self):
         status, body = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
@@ -284,9 +291,9 @@ class RegradeTest(unittest.TestCase):
 
     def test_regrade_appends_exactly_one_audit_line(self):
         server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
-        lines = server.AUDIT_FILE.read_text(encoding="utf-8").splitlines()
+        lines = store.list_audit()
         self.assertEqual(len(lines), 1)
-        rec = json.loads(lines[0])
+        rec = lines[0]
         self.assertEqual(rec["action"], "regrade")
         self.assertEqual(rec["version"], 2)
         self.assertEqual(rec["operator"], "alice")
@@ -301,7 +308,7 @@ class RegradeTest(unittest.TestCase):
         saved = self._saved_item()
         self.assertEqual(saved.get("version") or 1, 1)
         self.assertEqual(saved["output"]["total"], "1060")
-        self.assertFalse(server.AUDIT_FILE.exists())
+        self.assertEqual(store.list_audit(), [])
 
     def test_regrade_missing_record_returns_404(self):
         status, body = server._regrade("invoice", "imp-nope", {"total": "1"}, None)
@@ -309,10 +316,8 @@ class RegradeTest(unittest.TestCase):
         self.assertEqual(body["error"], "记录不存在")
 
     def test_regrade_rolls_back_when_audit_write_fails(self):
-        blocker = self.tmp / "blocker"
-        blocker.write_text("not a directory", encoding="utf-8")
-        server.AUDIT_FILE = blocker / "audit.jsonl"
-        status, body = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
+        with mock.patch.object(store, "append_audit", side_effect=OSError("boom")):
+            status, body = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
         self.assertEqual(status, 500)
         self.assertEqual(body["stage"], "audit")
         saved = self._saved_item()
@@ -327,8 +332,10 @@ class ConflictsTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
         self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
         server.AUDIT_FILE = self.tmp / "audit.jsonl"
         out = _invoice()
@@ -349,6 +356,7 @@ class ConflictsTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         server.AUDIT_FILE = self._audit_file
         self._tmp.cleanup()
@@ -388,10 +396,13 @@ class PersistConflictsTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         self._tmp.cleanup()
 
@@ -415,8 +426,10 @@ class RegradeConflictsPersistTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
         self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
         server.AUDIT_FILE = self.tmp / "audit.jsonl"
         data = server._history_empty()
@@ -436,6 +449,7 @@ class RegradeConflictsPersistTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         server.AUDIT_FILE = self._audit_file
         self._tmp.cleanup()
@@ -507,7 +521,9 @@ class HistorySelfHealTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
         data = server._history_empty()
         data["invoice"].append({
@@ -526,6 +542,7 @@ class HistorySelfHealTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         self._tmp.cleanup()
 
@@ -621,10 +638,12 @@ class AuthTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._tokens_file = server.TOKENS_FILE
         self._history_file = server.HISTORY_FILE
         self._audit_file = server.AUDIT_FILE
         self._auth = server.AUTH_ENABLED
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.TOKENS_FILE = self.tmp / "tokens.json"
         server.TOKENS_FILE.write_text(
             json.dumps(self.TOKENS), encoding="utf-8"
@@ -649,6 +668,7 @@ class AuthTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.TOKENS_FILE = self._tokens_file
         server.HISTORY_FILE = self._history_file
         server.AUDIT_FILE = self._audit_file
@@ -661,8 +681,7 @@ class AuthTest(unittest.TestCase):
         return types.SimpleNamespace(headers=headers)
 
     def _audit_lines(self):
-        return [json.loads(x) for x in
-                server.AUDIT_FILE.read_text(encoding="utf-8").splitlines()]
+        return store.list_audit()
 
     def test_missing_token_returns_401_with_www_authenticate(self):
         resp = server.api_history("invoice", self._req())
@@ -683,7 +702,7 @@ class AuthTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(json.loads(resp.body)["error"], "当前身份无权执行该操作")
-        self.assertFalse(server.AUDIT_FILE.exists())
+        self.assertEqual(store.list_audit(), [])
 
     def test_operator_regrade_uses_token_name_not_body_or_demo(self):
         req = server.RegradeReq(fields={"total": "1100"}, operator="mallory")
@@ -719,14 +738,17 @@ class DataRetentionTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
         self._audit_file = server.AUDIT_FILE
         self._auth = server.AUTH_ENABLED
+        store.DB_PATH = str(self.tmp / "decidekit.db")
         server.HISTORY_FILE = self.tmp / "import-history.json"
         server.AUDIT_FILE = self.tmp / "audit.jsonl"
         server.AUTH_ENABLED = False
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         server.AUDIT_FILE = self._audit_file
         server.AUTH_ENABLED = self._auth
@@ -756,13 +778,10 @@ class DataRetentionTest(unittest.TestCase):
             server._history_save_unlocked(data)
 
     def _saved(self):
-        return json.loads(server.HISTORY_FILE.read_text(encoding="utf-8"))
+        return server._history_load_unlocked()
 
     def _audit_labels(self):
-        if not server.AUDIT_FILE.exists():
-            return []
-        return [json.loads(x) for x in
-                server.AUDIT_FILE.read_text(encoding="utf-8").splitlines()]
+        return store.list_audit()
 
     def test_stored_record_has_no_raw_key(self):
         eid = server._history_append(
@@ -930,14 +949,17 @@ class HistoryPurgeThrottleTest(unittest.TestCase):
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
+        self._db = store.DB_PATH
         self._history_file = server.HISTORY_FILE
         self._auth = server.AUTH_ENABLED
         self._last = server._last_purge_at
+        store.DB_PATH = str(pathlib.Path(self._tmp.name) / "decidekit.db")
         server.HISTORY_FILE = pathlib.Path(self._tmp.name) / "import-history.json"
         server.AUTH_ENABLED = False
         server._last_purge_at = 0.0
 
     def tearDown(self):
+        store.DB_PATH = self._db
         server.HISTORY_FILE = self._history_file
         server.AUTH_ENABLED = self._auth
         server._last_purge_at = self._last
@@ -962,9 +984,10 @@ class ConfirmOnlyRegradeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             history_file, orig_audit = server.HISTORY_FILE, server.AUDIT_FILE
+            orig_db = store.DB_PATH
+            store.DB_PATH = str(tmp / "decidekit.db")
             server.HISTORY_FILE = tmp / "import-history.json"
             server.AUDIT_FILE = tmp / "audit.jsonl"
-            audit_file = server.AUDIT_FILE
             try:
                 out = _invoice()
                 data = server._history_empty()
@@ -986,14 +1009,217 @@ class ConfirmOnlyRegradeTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(item["version"], 2)
                 self.assertTrue(item["confirmed_at"])
-                rec = json.loads(
-                    audit_file.read_text(encoding="utf-8").splitlines()[-1]
-                )
+                rec = store.list_audit()[0]
                 self.assertEqual(rec["action"], "confirm")
                 self.assertEqual(rec["changed_fields"], [])
             finally:
+                store.DB_PATH = orig_db
                 server.HISTORY_FILE = history_file
                 server.AUDIT_FILE = orig_audit
+
+
+class StoreConcurrencyTest(unittest.TestCase):
+    """跨进程并发写：3 个真实进程各写 40 条，一条都不能丢。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        self._tmp.cleanup()
+
+    def test_three_processes_write_120_records_without_loss(self):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(
+            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
+        )
+        env["DECIDEKIT_DB"] = store.DB_PATH
+        procs = []
+        for p in range(3):
+            code = (
+                "import store\n"
+                "for i in range(40):\n"
+                "    store.upsert_record('ticket', {'id': 'p%d-' + str(i), "
+                "'role': 'ticket', 'created_at': '2026-01-01T00:00:00'})\n" % p
+            )
+            procs.append(subprocess.Popen(
+                [sys.executable, "-c", code],
+                cwd=str(pathlib.Path(__file__).resolve().parent.parent),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ))
+        for proc in procs:
+            _, err = proc.communicate(timeout=120)
+            self.assertEqual(proc.returncode, 0, err)
+        rows = store.list_records("ticket")
+        self.assertEqual(len(rows), 120)
+        want = {"p%d-%d" % (p, i) for p in range(3) for i in range(40)}
+        self.assertEqual({r["id"] for r in rows}, want)
+
+
+class StoreMigrationTest(unittest.TestCase):
+    """旧 JSON 迁移幂等：执行两次仍只有源文件里的那几条。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._history = server.HISTORY_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        server.HISTORY_FILE = self._history
+        self._tmp.cleanup()
+
+    def test_migration_is_idempotent(self):
+        data = {"version": 1, "ticket": [], "resume": [], "invoice": []}
+        for role in server.ROLES:
+            data[role].append({
+                "id": "m-" + role,
+                "role": role,
+                "created_at": "2026-01-01T00:00:00",
+            })
+        server.HISTORY_FILE.write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+
+        server._migrate_history()
+        server._migrate_history()
+
+        rows = store.list_records()
+        self.assertEqual(len(rows), 3)
+        self.assertEqual({r["id"] for r in rows},
+                         {"m-ticket", "m-resume", "m-invoice"})
+        self.assertTrue(
+            server.HISTORY_FILE.with_name("import-history.json.migrated").exists()
+        )
+
+
+class StorePurgeTest(unittest.TestCase):
+    """purge_before 走 SQL：只删最后活动时间早于 cutoff 的记录。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        self._tmp.cleanup()
+
+    def test_purge_before_removes_only_expired(self):
+        now = datetime.now()
+        old = (now - timedelta(days=100)).isoformat(timespec="seconds")
+        fresh = now.isoformat(timespec="seconds")
+        store.upsert_record("ticket", {"id": "old", "role": "ticket",
+                                       "created_at": old})
+        store.upsert_record("ticket", {"id": "new", "role": "ticket",
+                                       "created_at": fresh})
+        cutoff = (now - timedelta(days=90)).isoformat(timespec="seconds")
+        self.assertEqual(store.purge_before(cutoff), 1)
+        self.assertEqual({r["id"] for r in store.list_records()}, {"new"})
+
+
+class AuditSingleSourceTest(unittest.TestCase):
+    """审计单一来源：只读 API、JSONL 幂等导入、改判不再写 JSONL。"""
+
+    TOKENS = {
+        "tok-viewer": {"name": "vera", "role": "viewer"},
+        "tok-admin": {"name": "root", "role": "admin"},
+    }
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._tokens_file = server.TOKENS_FILE
+        self._history_file = server.HISTORY_FILE
+        self._audit_file = server.AUDIT_FILE
+        self._auth = server.AUTH_ENABLED
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.TOKENS_FILE = self.tmp / "tokens.json"
+        server.TOKENS_FILE.write_text(json.dumps(self.TOKENS), encoding="utf-8")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+        server.AUTH_ENABLED = True
+        data = server._history_empty()
+        data["invoice"].append({
+            "id": "imp-1",
+            "role": "invoice",
+            "name": "",
+            "kind": "",
+            "chars": 0,
+            "pile": "auto",
+            "latency_ms": 0,
+            "output": _invoice(),
+            "text": "",
+            "created_at": "2026-01-01T00:00:00",
+        })
+        with server._HISTORY_LOCK:
+            server._history_save_unlocked(data)
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        server.TOKENS_FILE = self._tokens_file
+        server.HISTORY_FILE = self._history_file
+        server.AUDIT_FILE = self._audit_file
+        server.AUTH_ENABLED = self._auth
+        self._tmp.cleanup()
+
+    @staticmethod
+    def _req(token=None):
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        return types.SimpleNamespace(headers=headers)
+
+    def test_audit_api_is_admin_only_and_counts_match(self):
+        for eid in ("a", "b", "c"):
+            store.append_audit({"action": "delete_one", "eid": eid, "operator": "x"})
+        denied = server.api_audit(self._req("tok-viewer"), "50")
+        self.assertEqual(denied.status_code, 403)
+        allowed = server.api_audit(self._req("tok-admin"), "50")
+        self.assertTrue(allowed["ok"])
+        self.assertEqual(allowed["count"], len(store.list_audit()))
+        self.assertEqual(allowed["count"], 3)
+        self.assertIsInstance(allowed["items"][0]["detail"], dict)
+        self.assertIn("seq", allowed["items"][0])
+
+    def test_audit_count_is_page_size_and_total_is_full_table(self):
+        for eid in ("a", "b", "c"):
+            store.append_audit({"action": "delete_one", "eid": eid, "operator": "x"})
+        body = server.api_audit(self._req("tok-admin"), "2")
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["total"], 3)
+
+    def test_import_audit_jsonl_is_idempotent(self):
+        src = self.tmp / "old-audit.jsonl"
+        rows = [
+            {"ts": "2026-01-01T00:00:00", "action": "regrade", "eid": "a",
+             "role": "invoice", "operator": "alice"},
+            {"ts": "2026-01-02T00:00:00", "action": "delete_one", "eid": "b",
+             "role": "ticket", "operator": "root"},
+        ]
+        src.write_text(
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+            encoding="utf-8",
+        )
+        self.assertEqual(store.import_audit_jsonl(src), 2)
+        self.assertEqual(store.import_audit_jsonl(src), 0)
+        self.assertEqual(len(store.list_audit()), 2)
+
+    def test_regrade_writes_only_sqlite_not_jsonl(self):
+        self.assertFalse(server.AUDIT_FILE.exists())
+        status, _ = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(store.list_audit()), 1)
+        self.assertFalse(server.AUDIT_FILE.exists())
 
 
 if __name__ == "__main__":
