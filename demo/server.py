@@ -12,6 +12,7 @@
 """
 import copy
 import json
+import logging
 import math
 import os
 import re
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,8 +34,10 @@ sys.path.insert(0, str(ROOT / "routes"))
 sys.path.insert(0, str(ROOT / "demo"))
 
 import ingest  # noqa: E402
+import metrics  # noqa: E402
 import redact  # noqa: E402
 import store  # noqa: E402
+from breaker import Breaker  # noqa: E402
 
 from ticket_a import chat as ticket_chat  # noqa: E402
 from resume_a import chat as resume_chat  # noqa: E402
@@ -42,6 +45,20 @@ from invoice_a import chat as invoice_chat  # noqa: E402
 
 PROMPT_DIR = ROOT / "prompts"
 PRICING_FILE = ROOT / "config" / "pricing.yaml"
+
+# 岗位级隔离：某个岗位连续失败只断它自己，不连坐其它岗位。
+_BREAKERS = {
+    "invoice": Breaker(),
+    "resume": Breaker(),
+    "ticket": Breaker(),
+}
+_CIRCUIT_STATES = {"closed": 0, "open": 1, "half_open": 2}
+
+
+def _circuit_gauge(role: str) -> None:
+    metrics.set_gauge(
+        "decidekit_circuit_state", _CIRCUIT_STATES[_BREAKERS[role].state], role=role
+    )
 
 TICKET_TPL = (PROMPT_DIR / "ticket_a.txt").read_text(encoding="utf-8")
 RESUME_TPL = (PROMPT_DIR / "resume_a.txt").read_text(encoding="utf-8")
@@ -58,6 +75,58 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------- 可观测性：Prometheus 指标 + 结构化 JSONL 日志 ----------------
+LOG_DIR = Path(
+    os.environ.get("DECIDEKIT_LOG_DIR") or (ROOT / "demo" / "data" / "logs")
+)
+_LOG = logging.getLogger("decidekit")
+_LOG.setLevel(logging.INFO)
+_LOG.propagate = False
+if not _LOG.handlers:
+    _formatter = logging.Formatter("%(message)s")
+    _stream = logging.StreamHandler()   # 默认写到 stderr
+    _stream.setFormatter(_formatter)
+    _LOG.addHandler(_stream)
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        _file = logging.FileHandler(LOG_DIR / "app.jsonl", encoding="utf-8")
+        _file.setFormatter(_formatter)
+        _LOG.addHandler(_file)
+    except Exception:  # noqa: BLE001  目录不可写时只保留 stderr，不影响启动
+        pass
+
+
+def _log_event(event: dict) -> None:
+    """一行一条 JSON；写日志失败绝不影响请求。"""
+    try:
+        line = {"ts": datetime.now().isoformat(timespec="milliseconds"), **event}
+        _LOG.info(json.dumps(line, ensure_ascii=False, separators=(",", ":")))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@app.middleware("http")
+async def _metrics_middleware(request: Request, call_next):
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    elapsed = time.perf_counter() - t0
+    # 只用路由模板，未知路径归到 other：避免把用户输入原样做成标签。
+    route = getattr(request.scope.get("route"), "path", "other")
+    if not isinstance(route, str) or not route.startswith("/"):
+        route = "other"
+    metrics.inc(
+        "decidekit_requests_total", route=route, status=str(response.status_code)
+    )
+    metrics.observe("decidekit_request_duration_seconds", elapsed, route=route)
+    _log_event({
+        "event": "http",
+        "route": route,
+        "status": response.status_code,
+        "ms": round(elapsed * 1000),
+    })
+    return response
 
 
 # ---------------- 身份与最小 RBAC ----------------
@@ -225,7 +294,28 @@ def _model_name(call) -> str:
     return str(getattr(module, "MODEL", "") or "")
 
 
+def _usage_int(usage, key: str) -> int:
+    value = usage.get(key) if isinstance(usage, dict) else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    return 0
+
+
+def _usage_missing(usage) -> bool:
+    return not isinstance(usage, dict) or bool(usage.get("usage_missing"))
+
+
 def _run(kind: str, prompt: str, call) -> dict:
+    allowed, wait = _BREAKERS[kind].allow()
+    _circuit_gauge(kind)
+    if not allowed:
+        metrics.inc("decidekit_breaker_rejected_total", role=kind)
+        return {
+            "ok": False,
+            "stage": "breaker",
+            "error": f"模型连续失败，已熔断，请 {wait} 秒后再试",
+            "retry_after": wait,
+        }
     t0 = time.perf_counter()
     usage = None
     try:
@@ -244,6 +334,20 @@ def _run(kind: str, prompt: str, call) -> dict:
         except Exception:  # noqa: BLE001
             pass  # 计量失败不影响模型结果本身
         output = _parse_json(raw)
+        elapsed = time.perf_counter() - t0
+        metrics.inc("decidekit_llm_calls_total", role=kind, result="ok")
+        metrics.observe("decidekit_llm_duration_seconds", elapsed, role=kind)
+        _log_event({
+            "event": "llm",
+            "role": kind,
+            "ok": True,
+            "ms": round(elapsed * 1000),
+            "prompt_tokens": _usage_int(usage, "prompt_tokens"),
+            "completion_tokens": _usage_int(usage, "completion_tokens"),
+            "usage_missing": _usage_missing(usage),
+        })
+        _BREAKERS[kind].record_success()
+        _circuit_gauge(kind)
         return {
             "mode": "live",
             "ok": True,
@@ -254,6 +358,23 @@ def _run(kind: str, prompt: str, call) -> dict:
             "usage": usage,
         }
     except Exception as e:  # noqa: BLE001
+        _BREAKERS[kind].record_failure()
+        _circuit_gauge(kind)
+        elapsed = time.perf_counter() - t0
+        metrics.inc("decidekit_llm_calls_total", role=kind, result="error")
+        metrics.observe("decidekit_llm_duration_seconds", elapsed, role=kind)
+        metrics.inc(
+            "decidekit_llm_failures_total", role=kind, reason=type(e).__name__
+        )
+        _log_event({
+            "event": "llm",
+            "role": kind,
+            "ok": False,
+            "ms": round(elapsed * 1000),
+            "prompt_tokens": _usage_int(usage, "prompt_tokens"),
+            "completion_tokens": _usage_int(usage, "completion_tokens"),
+            "usage_missing": _usage_missing(usage),
+        })
         return {
             "mode": "live",
             "ok": False,
@@ -765,6 +886,14 @@ def api_usage(request: Request = None, days: int = 7):
     }
 
 
+@app.get("/metrics")
+def api_metrics():
+    """Prometheus 抓取口。刻意为内网抓取不加鉴权：应在外层网关限制来源。"""
+    return PlainTextResponse(
+        metrics.render(), media_type="text/plain; version=0.0.4"
+    )
+
+
 @app.get("/api/health")
 def health():
     return {
@@ -778,6 +907,8 @@ def health():
         "auth_source": AUTH_SOURCE,
         "redact": "on" if REDACT_ENABLED else "off",
         "usage": "on",
+        "metrics": "on",
+        "circuit": {role: b.snapshot() for role, b in _BREAKERS.items()},
     }
 
 
@@ -796,6 +927,9 @@ def _ingest_and_run(
         result = handle_resume(text, jd)
     else:
         result = handle_invoice(text)
+
+    if result.get("stage") == "breaker":
+        return 503, result
 
     ok = bool(result.get("ok"))
     body = {
@@ -893,7 +1027,10 @@ def api_run(
     else:
         data = file.file.read()
     status, body = _ingest_and_run(role, name, data, jd)
-    return JSONResponse(status_code=status, content=body)
+    headers = {}
+    if status == 503 and body.get("stage") == "breaker":
+        headers["Retry-After"] = str(body.get("retry_after", 1))
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 @app.get("/api/history/{role}")
@@ -983,6 +1120,8 @@ def _run_text(
         r = handle_resume(req.text, req.jd)
     else:
         r = handle_invoice(req.text)
+    if r.get("stage") == "breaker":
+        return 503, r, {"Retry-After": str(r.get("retry_after", 1))}
     # 与 /api/run/{role} 同一套分流与金额自洽校验，避免同内容两处结论不一。
     body = dict(r)
     body["pile"] = _pile(role, r)

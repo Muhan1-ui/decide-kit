@@ -1558,3 +1558,192 @@ class RunUsageTest(unittest.TestCase):
         summary = store.sum_usage(7)
         self.assertEqual(summary["calls"], 1)
         self.assertEqual(summary["usage_missing_calls"], 1)
+
+
+import metrics  # noqa: E402
+
+
+class MetricsTest(unittest.TestCase):
+    """metrics.py 与 /metrics 接入的回归测试。"""
+
+    def setUp(self):
+        metrics.reset()
+
+    def test_counter_increments(self):
+        metrics.inc("c_total", route="/x")
+        metrics.inc("c_total", route="/x")
+        out = metrics.render()
+        self.assertIn("# TYPE c_total counter", out)
+        self.assertIn('c_total{route="/x"} 2', out)
+
+    def test_observe_renders_histogram(self):
+        metrics.observe("h_seconds", 0.42, route="/x")
+        out = metrics.render()
+        self.assertIn("# TYPE h_seconds histogram", out)
+        self.assertIn('h_seconds_count{route="/x"} 1', out)
+        self.assertIn('h_seconds_sum{route="/x"} 0.42', out)
+        self.assertIn('h_seconds_bucket{le="0.5",route="/x"} 1', out)
+
+    def test_set_gauge(self):
+        metrics.set_gauge("g", 7, role="x")
+        out = metrics.render()
+        self.assertIn("# TYPE g gauge", out)
+        self.assertIn('g{role="x"} 7', out)
+
+    def test_render_is_idempotent(self):
+        metrics.inc("c_total", route="/b")
+        metrics.inc("c_total", route="/a")
+        metrics.set_gauge("g", 1)
+        metrics.observe("h_seconds", 0.8, route="/z")
+        self.assertEqual(metrics.render(), metrics.render())
+
+    def test_label_values_are_escaped(self):
+        metrics.inc("e_total", path='a"b\nc')
+        out = metrics.render()
+        self.assertIn('path="a\\"b\\nc"', out)
+        self.assertNotIn('a"b\nc', out)
+        # TYPE 行 + 一条样本：转义后不能有裸换行把格式撑破。
+        self.assertEqual(len(out.rstrip("\n").split("\n")), 2)
+
+    def test_run_records_llm_ok_metric(self):
+        usage = {"prompt_tokens": 3, "completion_tokens": 2}
+
+        def fake(content, *, with_usage=False):
+            return ('{"a": 1}', usage) if with_usage else '{"a": 1}'
+
+        with mock.patch.object(store, "append_usage"):
+            result = server._run("ticket", "x", fake)
+        self.assertTrue(result["ok"])
+        out = metrics.render()
+        self.assertIn("decidekit_llm_calls_total", out)
+        self.assertIn('result="ok"', out)
+        self.assertIn('role="ticket"', out)
+        self.assertIn("decidekit_llm_duration_seconds_count", out)
+
+    def test_metrics_endpoint_renders_prometheus_text(self):
+        metrics.inc("decidekit_probe_total")
+        resp = server.api_metrics()
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("# TYPE decidekit_", resp.body.decode("utf-8"))
+
+
+# ---------------- 熔断：状态机 + _run 接入 ----------------
+
+import breaker  # noqa: E402
+
+
+class BreakerStateTest(unittest.TestCase):
+    """纯状态机；时钟注入，不 sleep。"""
+
+    def setUp(self):
+        self.now = [1000.0]
+        self.b = breaker.Breaker(clock=lambda: self.now[0])
+
+    def _fail(self, n=5):
+        for _ in range(n):
+            self.b.record_failure()
+
+    def test_five_failures_open(self):
+        self._fail()
+        self.assertEqual(self.b.state, "open")
+
+    def test_open_rejects_with_retry_after_in_range(self):
+        self._fail()
+        allowed, wait = self.b.allow()
+        self.assertFalse(allowed)
+        self.assertTrue(1 <= wait <= 60, wait)
+
+    def test_cooldown_lets_exactly_one_probe(self):
+        self._fail()
+        self.now[0] += 61
+        self.assertTrue(self.b.allow()[0])
+        self.assertFalse(self.b.allow()[0])
+        self.assertEqual(self.b.state, "half_open")
+
+    def test_probe_success_closes_and_clears_failures(self):
+        self._fail()
+        self.now[0] += 61
+        self.assertTrue(self.b.allow()[0])
+        self.b.record_success()
+        snap = self.b.snapshot()
+        self.assertEqual(snap["state"], "closed")
+        self.assertEqual(snap["failures"], 0)
+        self.assertEqual(snap["retry_after"], 0)
+
+    def test_probe_failure_reopens_for_another_cooldown(self):
+        self._fail()
+        first_until = self.b.snapshot()["open_until"]
+        self.now[0] += 61
+        self.assertTrue(self.b.allow()[0])
+        self.b.record_failure()
+        snap = self.b.snapshot()
+        self.assertEqual(snap["state"], "open")
+        self.assertAlmostEqual(snap["open_until"], self.now[0] + 60, places=3)
+        self.assertGreater(snap["open_until"], first_until)
+
+
+class BreakerServerTest(unittest.TestCase):
+    """_run 接入：断开时一次模型都不调；岗位级隔离；503 + Retry-After。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._db = store.DB_PATH
+        store.DB_PATH = str(pathlib.Path(self._tmp.name) / "decidekit.db")
+        self._saved = server._BREAKERS
+        self.now = [1000.0]
+        server._BREAKERS = {
+            role: breaker.Breaker(clock=lambda: self.now[0])
+            for role in ("invoice", "resume", "ticket")
+        }
+
+    def tearDown(self):
+        server._BREAKERS = self._saved
+        store.DB_PATH = self._db
+        self._tmp.cleanup()
+
+    @staticmethod
+    def _boom(prompt, **kwargs):
+        raise RuntimeError("model down")
+
+    def test_open_breaker_skips_model_call(self):
+        calls = []
+
+        def counting_boom(prompt, **kwargs):
+            calls.append(1)
+            raise RuntimeError("model down")
+
+        for _ in range(5):
+            server._run("ticket", "x", counting_boom)
+        result = server._run("ticket", "x", counting_boom)
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(result["stage"], "breaker")
+        self.assertFalse(result["ok"])
+        self.assertTrue(1 <= result["retry_after"] <= 60)
+        self.assertIn("熔断", result["error"])
+
+    def test_breaker_returns_503_with_retry_after_header(self):
+        for _ in range(5):
+            server._run("ticket", "x", self._boom)
+        fake = types.SimpleNamespace(
+            filename="a.txt", size=5, file=io.BytesIO(b"hello")
+        )
+        with mock.patch.object(server, "_rate_take", return_value=(True, 0)), \
+                mock.patch.object(server, "AUTH_ENABLED", False):
+            resp = server.api_run("ticket", fake, None)
+        self.assertEqual(resp.status_code, 503)
+        body = json.loads(resp.body)
+        self.assertEqual(body["stage"], "breaker")
+        self.assertEqual(resp.headers.get("Retry-After"), str(body["retry_after"]))
+
+    def test_invoice_open_does_not_affect_resume(self):
+        for _ in range(5):
+            server._run("invoice", "x", self._boom)
+        self.assertEqual(server._BREAKERS["invoice"].state, "open")
+        self.assertEqual(server._BREAKERS["resume"].state, "closed")
+
+        def good(prompt, **kwargs):
+            return ('{"decision": "进面", "reason": "ok"}', {"usage_missing": True})
+
+        result = server._run("resume", "x", good)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["output"]["decision"], "进面")

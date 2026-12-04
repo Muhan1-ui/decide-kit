@@ -87,3 +87,4 @@
 - D85 稳定化（2026-12-04）：/api/health 不被慢请求阻塞的用例改为「2.0s 慢请求 + 1.0s 绝对上限 + 小于慢请求一半的相对断言」，连跑 5 次全绿，消除首次 0.531s 抖动导致的假红风险。
 - D86 企业交付物（2026-12-04）：新增 MIT LICENSE、docs/OPS.md（含一次真实备份恢复演练的实测数字）、docs/ADMIN.md；脱敏网关（单向打码，金额不打）与 usage 计量（/api/usage，admin）在此前两轮已完成。
 - D87 合规与计量三件（2026-12-04）：①脱敏网关 demo/redact.py（身份证/手机号/邮箱/账号/纳税人识别号/姓名，单向打码，金额与业务目标字段不打；ticket 与 resume 都生效，误伤测试 `客户反映问题` 通过）；②用量计量 store.usage 表 + GET /api/usage（admin），provider 不回传时记 usage_missing 而不是记 0；③企业交付物 MIT LICENSE、docs/OPS.md（含 2026-12-04 真实备份恢复演练：32.0KB / 5 条记录 / 备份 5.5ms / 恢复 7.9ms / 校验 5-5、1-1）、docs/ADMIN.md。未做：静态加密（待定 SQLCipher 或加密卷）、SSO/OIDC。
+- D88 可观测与熔断（2026-12-04）：demo/metrics.py 手写 Prometheus 文本渲染（# TYPE / 直方图分桶 / 标签转义 / 渲染幂等），HTTP 中间件按路径模板计数防标签爆炸，LLM 调用打点 calls/failures/duration，GET /metrics 无鉴权但 health 回显 metrics:on；结构化 JSON 日志落 demo/data/logs/app.jsonl 且写失败不影响请求；demo/breaker.py 三态熔断（岗位级隔离，注入时钟，半开只放一个探测），断开期间实测 chat 调用次数不增加，503 带 Retry-After。测试 82 → 90。
