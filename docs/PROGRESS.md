@@ -84,3 +84,4 @@
 2026-12-04 D82：P0 加固，48 个单测全绿，变异测试 4/4 转红。补：令牌→操作人 RBAC、改判与确认落库并写审计、发票金额独立自洽校验、零元与 NaN 拦截、上传 5MB/zip 预算/多表如实告知、sqlite 跨进程限流、PII 最小化与 90 天留存、删除留痕。未做：JSON 单文件并发写（P1 换 Postgres）、静态加密（依赖磁盘/库级加密）。
 - D83 P1 前两条（2026-12-04）：存储层换 SQLite（WAL + BEGIN IMMEDIATE），3 进程并发写 120 条零丢失；审计收敛为单源并加 GET /api/audit（admin）；新增 requirements.txt 精确锁版本、.github/workflows/ci.yml（Python 3.12 + 拒绝静默失败）、scripts/preflight.ps1（五项自查，实测 exit 0）。未做：熔断/异步队列/指标；多主机部署时换 Postgres 只需替换 demo/store.py。
 - D84 CI 首跑修正（2026-12-04）：GitHub Actions 首次运行在 import server 阶段失败，根因是 requirements.txt 漏了 python-multipart（本机恰好全局装过）。补 python-multipart==0.0.32，并用 uv 新建干净 venv 只装 requirements 复跑通过。
+- D85 稳定化（2026-12-04）：/api/health 不被慢请求阻塞的用例改为「2.0s 慢请求 + 1.0s 绝对上限 + 小于慢请求一半的相对断言」，连跑 5 次全绿，消除首次 0.531s 抖动导致的假红风险。

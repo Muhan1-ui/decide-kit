@@ -163,8 +163,8 @@ class EndpointTest(unittest.TestCase):
         server.AUTH_ENABLED = False
 
         def slow_invoice(text):
-            time.sleep(1.0)
-            return {"ok": True, "output": _invoice(), "raw": "", "latency_ms": 1000}
+            time.sleep(2.0)
+            return {"ok": True, "output": _invoice(), "raw": "", "latency_ms": 2000}
 
         server.handle_invoice = slow_invoice
 
@@ -205,6 +205,7 @@ class EndpointTest(unittest.TestCase):
         result = {}
 
         def hit_invoice():
+            result["a_start"] = time.monotonic()
             req = urllib.request.Request(
                 base + "/api/invoice",
                 data=json.dumps({"text": "x"}).encode("utf-8"),
@@ -235,7 +236,19 @@ class EndpointTest(unittest.TestCase):
 
         self.assertEqual(result.get("a_status"), 200)
         self.assertEqual(result.get("b_status"), 200)
-        self.assertLess(result["b_elapsed"], 0.5)
+        health_elapsed = result["b_elapsed"]
+        slow_elapsed = result["a_end"] - result["a_start"]
+        limit = 1.0
+        detail = (
+            f"health_elapsed={health_elapsed:.3f}s slow_elapsed={slow_elapsed:.3f}s "
+            f"abs_limit={limit:.3f}s rel_limit=slow/2={slow_elapsed / 2:.3f}s"
+        )
+        self.assertLess(health_elapsed, limit, f"health 可能被阻塞（{detail}）")
+        self.assertLess(
+            health_elapsed,
+            slow_elapsed / 2,
+            f"health 未显著快于慢请求（{detail}）",
+        )
         self.assertLess(result["b_end"], result["a_end"])
 
 
