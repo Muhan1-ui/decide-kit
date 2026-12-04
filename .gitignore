@@ -11,3 +11,6 @@ demo/data/import-history.json
 .tmp*
 .idea/
 logs/
+demo/data/audit.jsonl
+demo/data/rate.db*
+demo/data/tokens.json

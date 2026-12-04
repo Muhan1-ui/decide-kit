@@ -2,7 +2,7 @@
 
 只做转发，不改 routes/ 下的任何路由：
 - POST /api/ticket   {"text": "<工单原文>"}
-- POST /api/resume   {"text": "<简历原文>", "jd": "<可选，默认 samples/resume/jd.md>"}
+- POST /api/resume   {"text": "<简历原文>", "jd": "<岗位说明，必填>"}
 - POST /api/invoice  {"text": "<OCR 文本>"}
 - GET  /api/health   前端用它判断是否进入实时模式
 - GET  /             返回单文件页面 demo/index.html
@@ -10,18 +10,20 @@
 模型调用复用 routes.ticket_a / resume_a / invoice_a 的 chat()，
 请求姿势、模型名、temperature、超时与重试都与跑批时一致。
 """
+import copy
 import json
+import math
 import os
 import re
+import sqlite3
 import sys
 import threading
 import time
 import uuid
-from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -37,7 +39,6 @@ from resume_a import chat as resume_chat  # noqa: E402
 from invoice_a import chat as invoice_chat  # noqa: E402
 
 PROMPT_DIR = ROOT / "prompts"
-JD_PATH = ROOT / "samples" / "resume" / "jd.md"
 
 TICKET_TPL = (PROMPT_DIR / "ticket_a.txt").read_text(encoding="utf-8")
 RESUME_TPL = (PROMPT_DIR / "resume_a.txt").read_text(encoding="utf-8")
@@ -56,21 +57,130 @@ app.add_middleware(
 )
 
 
-_RATE = deque()          # 存 time.monotonic()
-_RATE_LOCK = threading.Lock()
-_RATE_MAX = 30           # 每分钟最多 30 次
-_RATE_WINDOW = 60.0
+# ---------------- 身份与最小 RBAC ----------------
+TOKENS_FILE = ROOT / "demo" / "data" / "tokens.json"
 
 
-def _rate_ok() -> bool:
-    now = time.monotonic()
-    with _RATE_LOCK:
-        while _RATE and now - _RATE[0] > _RATE_WINDOW:
-            _RATE.popleft()
-        if len(_RATE) >= _RATE_MAX:
-            return False
-        _RATE.append(now)
-        return True
+def _resolve_auth(tokens_exists: bool, env_value: str) -> tuple[bool, str]:
+    """文件即开启：显式 off 才关；否则有令牌文件就开；两者皆无则关。
+
+    返回 (是否开启, 来源)，来源用于 /api/health 的 auth_source 字段。
+    """
+    v = (env_value or "").strip().lower()
+    if v == "off":
+        return False, "env"
+    if v == "on":
+        return True, "env"
+    if tokens_exists:
+        return True, "tokens_file"
+    return False, "none"
+
+
+AUTH_ENABLED, AUTH_SOURCE = _resolve_auth(
+    TOKENS_FILE.exists(), os.environ.get("DECIDEKIT_AUTH", "")
+)
+# 方法级权限矩阵：viewer 只读，operator 可跑单/改判，admin 额外可删。
+PERMS = {
+    "viewer": {"GET"},
+    "operator": {"GET", "POST", "PATCH"},
+    "admin": {"GET", "POST", "PATCH", "DELETE"},
+}
+DEMO_IDENTITY = {"name": "demo-user", "role": "admin"}
+
+
+def _tokens_load() -> dict:
+    """每次鉴权现读，改 tokens.json 无需重启；缺失或损坏一律当作空表。"""
+    try:
+        data = json.loads(TOKENS_FILE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _identify(authorization: str | None):
+    """Bearer 令牌 → 身份 dict；AUTH=on 时缺失/无效返回 401。AUTH=off 恒为 demo 身份。"""
+    if not AUTH_ENABLED:
+        return dict(DEMO_IDENTITY)
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return 401
+    token = authorization[7:].strip()
+    ident = _tokens_load().get(token)
+    if (
+        not isinstance(ident, dict)
+        or not str(ident.get("name") or "").strip()
+        or ident.get("role") not in PERMS
+    ):
+        return 401
+    return {"name": str(ident["name"]).strip(), "role": ident["role"]}
+
+
+def _auth_gate(request, method: str):
+    """路由层统一闸门：返回 (身份, None) 或 (None, 错误响应)。"""
+    ident = _identify(
+        request.headers.get("Authorization") if request is not None else None
+    )
+    if ident == 401:
+        return None, JSONResponse(
+            status_code=401,
+            content={"ok": False, "error": "缺少或无效的令牌"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if method not in PERMS[ident["role"]]:
+        return None, JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "当前身份无权执行该操作"},
+        )
+    return ident, None
+
+
+RATE_DB = Path(os.environ.get("DECIDEKIT_RATE_DB", ROOT / "demo" / "data" / "rate.db"))
+RATE_MAX = 30            # 每分钟最多 30 次
+RATE_WINDOW = 60
+
+MAX_UPLOAD = 5 * 1024 * 1024   # 单文件上限，与文档承诺一致
+
+
+def _rate_take(now: float | None = None) -> tuple[bool, int]:
+    """跨进程配额：放行返回 (True, 0)，超限返回 (False, 到下一窗口的剩余秒数)。"""
+    now = time.time() if now is None else now
+    window_start = int(now // RATE_WINDOW) * RATE_WINDOW
+    RATE_DB.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(RATE_DB, timeout=10, isolation_level=None)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("BEGIN IMMEDIATE")   # 读→判断→写必须原子，跨进程亦然
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS rate("
+            "window_start INTEGER PRIMARY KEY, hits INTEGER NOT NULL)"
+        )
+        row = conn.execute(
+            "SELECT hits FROM rate WHERE window_start = ?", (window_start,)
+        ).fetchone()
+        hits = row[0] if row else 0
+        if hits >= RATE_MAX:
+            conn.rollback()
+            return False, max(1, math.ceil(window_start + RATE_WINDOW - now))
+        conn.execute(
+            "INSERT INTO rate(window_start, hits) VALUES(?, 1) "
+            "ON CONFLICT(window_start) DO UPDATE SET hits = hits + 1",
+            (window_start,),
+        )
+        conn.execute(
+            "DELETE FROM rate WHERE window_start < ?", (window_start - 604800,)
+        )
+        conn.commit()
+        return True, 0
+    finally:
+        conn.close()
+
+
+def _rate_error(wait: int) -> dict:
+    return {
+        "ok": False,
+        "stage": "rate",
+        "error": f"请求过于频繁：每分钟最多 30 次，请 {wait} 秒后再试",
+        "retry_after": wait,
+    }
 
 
 class TextReq(BaseModel):
@@ -80,6 +190,12 @@ class TextReq(BaseModel):
 class ResumeReq(BaseModel):
     text: str
     jd: str | None = None
+
+
+class RegradeReq(BaseModel):
+    fields: dict | None = None
+    confirm: bool = False
+    # operator 不再从请求体接收，身份一律由令牌决定。
 
 
 def _parse_json(raw: str) -> dict:
@@ -129,7 +245,9 @@ def handle_ticket(text: str) -> dict:
 
 
 def handle_resume(text: str, jd: str | None = None) -> dict:
-    jd_text = (jd or "").strip() or JD_PATH.read_text(encoding="utf-8-sig")
+    jd_text = (jd or "").strip()
+    if not jd_text:
+        raise ValueError("缺少岗位说明（JD）：简历筛选必须指定目标岗位的 JD")
     prompt = RESUME_TPL.replace("{{jd}}", jd_text).replace("{{resume}}", text)
     return _run("resume", prompt, resume_chat)
 
@@ -143,8 +261,12 @@ ROLES = ("ticket", "resume", "invoice")
 
 # ---------------- 导入历史（本地持久化） ----------------
 HISTORY_FILE = ROOT / "demo" / "data" / "import-history.json"
+AUDIT_FILE = ROOT / "demo" / "data" / "audit.jsonl"
 _HISTORY_LOCK = threading.Lock()
 _HISTORY_MAX = 200          # 每个岗位最多保留 200 条，超出丢最旧
+RETENTION_DAYS = int(os.environ.get("DECIDEKIT_RETENTION_DAYS", "90"))
+PURGE_THROTTLE_SEC = 60     # 只读流量下也清理，但最多每分钟扫一次
+_last_purge_at = 0.0
 
 
 def _history_empty() -> dict:
@@ -180,8 +302,85 @@ def _history_save_unlocked(data: dict) -> None:
     os.replace(tmp, HISTORY_FILE)
 
 
+def _audit_append(line: dict) -> bool:
+    """追加一行审计；失败只返回 False，由调用方决定是否上报。"""
+    try:
+        AUDIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(AUDIT_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+            f.flush()
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _purge_expired_unlocked(now: datetime | None = None) -> int:
+    """调用方必须已持有 _HISTORY_LOCK。删除早于留存期的记录并返回条数。"""
+    now = now or datetime.now()
+    cutoff = now - timedelta(days=RETENTION_DAYS)
+    data = _history_load_unlocked()
+    removed = 0
+    for role in ROLES:
+        kept = []
+        for rec in data[role]:
+            # 留存期按最后活动时间算：改判过的老记录不能刚审完就被删。
+            stamps = []
+            for key in ("updated_at", "created_at"):
+                raw = rec.get(key)
+                if not raw:
+                    continue
+                try:
+                    stamps.append(datetime.fromisoformat(str(raw)))
+                except Exception:  # noqa: BLE001
+                    pass
+            if not stamps:
+                kept.append(rec)  # 解析不了的老记录保留，不让清理崩掉
+                continue
+            if max(stamps) < cutoff:
+                removed += 1
+                continue
+            kept.append(rec)
+        data[role] = kept
+    if removed:
+        _history_save_unlocked(data)
+        _audit_append({
+            "ts": now.isoformat(timespec="seconds"),
+            "action": "purge",
+            "removed": removed,
+            "retention_days": RETENTION_DAYS,
+        })
+    return removed
+
+
+def _purge_expired(now: datetime | None = None) -> int:
+    with _HISTORY_LOCK:
+        return _purge_expired_unlocked(now)
+
+
+def _purge_throttled(now: float | None = None) -> int:
+    """按单调时钟节流：60 秒内重复调用直接跳过，避免查询每次都扫库。"""
+    global _last_purge_at
+    now = time.monotonic() if now is None else now
+    if now - _last_purge_at < PURGE_THROTTLE_SEC:
+        return 0
+    _last_purge_at = now
+    return _purge_expired()
+
+
+@app.on_event("startup")
+def _purge_on_startup() -> None:
+    _purge_expired()
+
+
+@app.on_event("startup")
+def _auth_warn_on_startup() -> None:
+    if AUTH_SOURCE == "none":
+        print("[warn] auth disabled: no tokens file", file=sys.stderr)
+
+
 def _history_append(role: str, body: dict, text: str) -> str | None:
-    """成功导入后落盘一条，返回记录 id；写盘失败不影响主流程。"""
+    """成功导入后落盘一条，返回记录 id；写盘失败返回 None，由调用方决定是否报错。"""
+    text = text or ""
     item = {
         "id": "imp-" + uuid.uuid4().hex[:12],
         "role": role,
@@ -191,7 +390,9 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
         "pile": body.get("pile") or "",
         "latency_ms": body.get("latency_ms") or 0,
         "output": body.get("output") or {},
-        "text": (text or "")[:6000],
+        "conflicts": body.get("conflicts") or [],
+        "text": text[:2000],
+        "text_truncated": len(text) > 2000,
         "created_at": datetime.now().isoformat(timespec="seconds"),
     }
     try:
@@ -201,13 +402,23 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
             if len(data[role]) > _HISTORY_MAX:
                 data[role] = data[role][-_HISTORY_MAX:]
             _history_save_unlocked(data)
+            try:
+                _purge_expired_unlocked()
+            except Exception:  # noqa: BLE001
+                pass
     except Exception:  # noqa: BLE001
         return None
     return item["id"]
 
 
-def _history_sorted(items: list) -> list:
-    return sorted(items, key=lambda x: str(x.get("created_at") or ""), reverse=True)
+def _history_sorted(items: list, role: str | None = None) -> list:
+    rows = sorted(items, key=lambda x: str(x.get("created_at") or ""), reverse=True)
+    if role == "invoice":
+        # 老记录可能没有 conflicts 字段：按 output 重算后再返回，避免显示成"无冲突"。
+        for row in rows:
+            out = row.get("output")
+            row["conflicts"] = _invoice_selfcheck(out if isinstance(out, dict) else {})
+    return rows
 
 
 def _history_role_error(role: str) -> JSONResponse:
@@ -243,6 +454,57 @@ def _truthy(v) -> bool:
     return False
 
 
+_AMOUNT_NOISE_RE = re.compile(r"[¥￥$,，\s]")
+_AMOUNT_UNIT_RE = re.compile(r"(元|圆|人民币|CNY|RMB)$", re.IGNORECASE)
+
+
+def _amount(v) -> float | None:
+    """把 "¥1,234.00" / "1,234.00元" / "￥1060" 之类解析成数字；解析不了返回 None。"""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        f = float(v)
+        return f if math.isfinite(f) else None
+    if not isinstance(v, str):
+        return None
+    s = _AMOUNT_UNIT_RE.sub("", _AMOUNT_NOISE_RE.sub("", v.strip())).strip()
+    try:
+        f = float(s)
+    except ValueError:
+        return None
+    # NaN 与 ±Infinity 与任何数比较都不成立，必须在入口拒掉，否则会被当成平账。
+    return f if math.isfinite(f) else None
+
+
+def _invoice_selfcheck(out: dict) -> list[str]:
+    """独立校验发票金额自洽，返回冲突说明（空列表=通过）。任何输入都不许抛异常。"""
+    issues = []
+    values = {}
+    for key, label in (
+        ("amount_excl_tax", "不含税金额"),
+        ("tax", "税额"),
+        ("total", "价税合计"),
+    ):
+        value = _amount(out.get(key))
+        if value is None:
+            issues.append(f"{label}无法解析：{out.get(key)!r}")
+        else:
+            values[key] = value
+    if len(values) == 3:
+        diff = values["amount_excl_tax"] + values["tax"] - values["total"]
+        if abs(diff) > 0.01:
+            issues.append(
+                f"金额不平：不含税 {values['amount_excl_tax']:.2f} + "
+                f"税额 {values['tax']:.2f} ≠ 合计 {values['total']:.2f}"
+            )
+    total = values.get("total")
+    if total is not None and total <= 0:
+        issues.append(f"合计为零或为负（{total:.2f}），需人工确认是否为红字发票")
+    elif total is not None and any(v < 0 for v in values.values()):
+        issues.append("存在负数金额但合计为正，需人工确认")
+    return issues
+
+
 def _pile(role: str, result: dict) -> str:
     """后端统一算分流结果，任何字段读不出来都不许崩。"""
     try:
@@ -252,6 +514,8 @@ def _pile(role: str, result: dict) -> str:
         if not isinstance(out, dict):
             return "error"
         if role == "invoice":
+            if _invoice_selfcheck(out):
+                return "review"
             if _truthy(out.get("conflict")):
                 return "review"
             if any(_blank(out.get(k)) for k in INVOICE_REQUIRED):
@@ -259,11 +523,12 @@ def _pile(role: str, result: dict) -> str:
             return "auto"
         if role == "resume":
             decision = str(out.get("decision") or "").strip()
-            if not decision:
-                return "review"
+            # 顺序要紧：「不进面」含「进面」子串，必须先判明确决定。
+            if any(k in decision for k in ("不进面", "淘汰", "不通过", "拒绝")):
+                return "auto"
             if "待定" in decision or "不确定" in decision:
                 return "review"
-            if "不进面" in decision or "进面" in decision:
+            if "进面" in decision:
                 return "auto"
             return "review"
         if role == "ticket":
@@ -271,6 +536,100 @@ def _pile(role: str, result: dict) -> str:
         return "review"
     except Exception:  # noqa: BLE001
         return "review"
+
+
+REGRADE_FIELDS = {
+    "invoice": {"invoice_no", "issue_date", "seller", "buyer",
+                "amount_excl_tax", "tax", "total", "items"},
+    "resume": {"decision", "reason"},
+    "ticket": {"category", "priority"},
+}
+
+
+def _regrade(
+    role: str, eid: str, fields, operator, confirm: bool = False
+) -> tuple[int, dict]:
+    """人工改判：合并 output、重算 pile、记审计；主记录与审计同成同败。"""
+    if role not in ROLES:
+        return 400, {"ok": False, "error": f"未知岗位 {role}，可选 {', '.join(ROLES)}"}
+    if not isinstance(fields, dict):
+        return 400, {"ok": False, "error": "fields 必须是对象"}
+
+    unknown = [k for k in fields if k not in REGRADE_FIELDS[role]]
+    if unknown:
+        return 400, {"ok": False, "error": f"不允许改写的字段：{', '.join(unknown)}"}
+
+    operator = str(operator).strip() if operator is not None else ""
+    operator = operator or "anonymous"
+
+    with _HISTORY_LOCK:
+        data = _history_load_unlocked()
+        idx = next(
+            (i for i, x in enumerate(data[role]) if str(x.get("id")) == eid),
+            None,
+        )
+        if idx is None:
+            return 404, {"ok": False, "error": "记录不存在"}
+
+        item = data[role][idx]
+        original_item = copy.deepcopy(item)
+        before = item.get("output") if isinstance(item.get("output"), dict) else {}
+        before = copy.deepcopy(before)
+        merged = {**before, **fields}
+        conflicts = _invoice_selfcheck(merged) if role == "invoice" else []
+        version = (item.get("version") or 1) + 1
+        ts = datetime.now().isoformat(timespec="seconds")
+
+        if "original_output" not in item:
+            item["original_output"] = copy.deepcopy(before)
+        item["output"] = merged
+        item["version"] = version
+        item["updated_at"] = ts
+        item["updated_by"] = operator
+        item["pile"] = _pile(role, {"ok": True, "output": merged})
+        item["conflicts"] = conflicts
+        if confirm:
+            item["confirmed_at"] = ts
+            item["confirmed_by"] = operator
+
+        try:
+            _history_save_unlocked(data)
+        except Exception:  # noqa: BLE001
+            return 500, {"ok": False, "stage": "persist", "error": "主记录写入失败"}
+
+        line = {
+            "ts": ts,
+            "eid": eid,
+            "role": role,
+            "operator": operator,
+            "action": "confirm" if confirm and not fields else "regrade",
+            "version": version,
+            "before": before,
+            "after": merged,
+            "changed_fields": list(fields),
+        }
+        try:
+            with open(AUDIT_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+                f.flush()
+        except Exception:  # noqa: BLE001
+            data[role][idx] = original_item
+            try:
+                _history_save_unlocked(data)
+            except Exception:  # noqa: BLE001
+                pass
+            return 500, {
+                "ok": False,
+                "stage": "audit",
+                "error": "审计写入失败，本次改判已回滚",
+            }
+
+        try:
+            _purge_expired_unlocked()
+        except Exception:  # noqa: BLE001
+            pass
+
+    return 200, {"ok": True, "item": item, "conflicts": conflicts}
 
 
 @app.get("/api/health")
@@ -281,37 +640,25 @@ def health():
         "routes": ["ticket", "resume", "invoice"],
         "batch": True,
         "supported": sorted(ingest.SUPPORTED),
-        "rateLimit": {"max": _RATE_MAX, "windowSec": int(_RATE_WINDOW)},
+        "rateLimit": {"max": RATE_MAX, "windowSec": RATE_WINDOW},
+        "auth": "on" if AUTH_ENABLED else "off",
+        "auth_source": AUTH_SOURCE,
     }
 
 
-@app.post("/api/run/{role}")
-async def api_run(role: str, file: UploadFile = File(...)):
-    if not _rate_ok():
-        return JSONResponse(
-            status_code=429,
-            content={
-                "ok": False,
-                "stage": "rate",
-                "error": "请求过于频繁：每分钟最多 30 次，请等一会儿再试",
-            },
-        )
-    if role not in ROLES:
-        return JSONResponse(
-            status_code=400,
-            content={"ok": False, "error": f"未知岗位 {role}，可选 {', '.join(ROLES)}"},
-        )
-    name = file.filename or ""
-    data = await file.read()
+def _ingest_and_run(
+    role: str, name: str, data: bytes, jd: str | None = None
+) -> tuple[int, dict]:
+    """解析文件 → 调模型 → 判堆 → 落盘，返回 (HTTP 状态码, 响应体)。"""
     try:
-        text, kind = ingest.extract(name, data)
+        text, kind, meta = ingest.extract(name, data)
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "stage": "ingest", "name": name, "error": str(e)}
+        return 400, {"ok": False, "stage": "ingest", "name": name, "error": str(e)}
 
     if role == "ticket":
         result = handle_ticket(text)
     elif role == "resume":
-        result = handle_resume(text)
+        result = handle_resume(text, jd)
     else:
         result = handle_invoice(text)
 
@@ -321,8 +668,14 @@ async def api_run(role: str, file: UploadFile = File(...)):
         "stage": "done" if ok else "model",
         "name": name,
         "kind": kind,
+        "meta": meta,
         "chars": len(text),
         "pile": _pile(role, result),
+        "conflicts": (
+            _invoice_selfcheck(result.get("output"))
+            if role == "invoice" and isinstance(result.get("output"), dict)
+            else []
+        ),
         "latency_ms": result.get("latency_ms", 0),
         "raw": result.get("raw", ""),
         "text": text[:6000],
@@ -330,26 +683,103 @@ async def api_run(role: str, file: UploadFile = File(...)):
     if ok:
         body["output"] = result.get("output")
         new_id = _history_append(role, body, text)
-        if new_id:
-            body["id"] = new_id
+        if new_id is None:
+            return 500, {
+                "ok": False,
+                "stage": "persist",
+                "error": "历史写入失败，本条未保存，请重试",
+            }
+        body["id"] = new_id
     else:
         body["error"] = result.get("error")
-    return body
+    return 200, body
+
+
+def _too_large() -> JSONResponse:
+    return JSONResponse(
+        status_code=413,
+        content={
+            "ok": False,
+            "stage": "size",
+            "error": "单文件超过 5 MB 上限，请拆分后再导入",
+        },
+    )
+
+
+@app.post("/api/run/{role}")
+def api_run(
+    role: str,
+    file: UploadFile = File(...),
+    jd: str | None = Form(None),
+    request: Request = None,
+):
+    # 先看头部再解析：超限请求不应被完整接收、落临时文件后才拒绝。
+    if request is not None:
+        declared = request.headers.get("content-length")
+        try:
+            if declared is not None and int(declared) > MAX_UPLOAD + 65536:
+                return _too_large()
+        except (TypeError, ValueError):
+            pass
+    _, deny = _auth_gate(request, "POST")
+    if deny:
+        return deny
+    ok, wait = _rate_take()
+    if not ok:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(wait)},
+            content=_rate_error(wait),
+        )
+    if role not in ROLES:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": f"未知岗位 {role}，可选 {', '.join(ROLES)}"},
+        )
+    if role == "resume" and not (jd or "").strip():
+        return JSONResponse(
+            status_code=400,
+            content={
+                "ok": False,
+                "stage": "jd",
+                "error": "缺少岗位说明（JD）：请在表单里随简历一起提供目标岗位的 JD",
+            },
+        )
+    name = file.filename or ""
+    size = getattr(file, "size", None)
+    if size is not None and size > MAX_UPLOAD:
+        return _too_large()
+    if size is None:
+        data = file.file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            return _too_large()
+    else:
+        data = file.file.read()
+    status, body = _ingest_and_run(role, name, data, jd)
+    return JSONResponse(status_code=status, content=body)
 
 
 @app.get("/api/history/{role}")
-def api_history(role: str):
+def api_history(role: str, request: Request = None):
+    _, deny = _auth_gate(request, "GET")
+    if deny:
+        return deny
     if role not in ROLES and role != "all":
         return _history_role_error(role)
+    # 只读流量也要过留存期；扫库本身按分钟节流。
+    _purge_throttled()
     with _HISTORY_LOCK:
         data = _history_load_unlocked()
     if role == "all":
-        return {"ok": True, "groups": {r: _history_sorted(data[r]) for r in ROLES}}
-    return {"ok": True, "items": _history_sorted(data[role])}
+        return {"ok": True, "groups": {r: _history_sorted(data[r], r) for r in ROLES}}
+    return {"ok": True, "items": _history_sorted(data[role], role)}
 
 
 @app.delete("/api/history/{role}")
-def api_history_clear(role: str):
+def api_history_clear(role: str, request: Request = None):
+    ident, deny = _auth_gate(request, "DELETE")
+    if deny:
+        return deny
     if role not in ROLES and role != "all":
         return _history_role_error(role)
     targets = ROLES if role == "all" else (role,)
@@ -359,11 +789,24 @@ def api_history_clear(role: str):
         for t in targets:
             data[t] = []
         _history_save_unlocked(data)
-    return {"ok": True, "removed": removed}
+    audited = _audit_append({
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "action": "delete_all",
+        "role": role,
+        "operator": ident["name"],
+        "removed": removed,
+    })
+    body = {"ok": True, "removed": removed}
+    if not audited:
+        body["audit"] = False
+    return body
 
 
 @app.delete("/api/history/{role}/{eid}")
-def api_history_delete_one(role: str, eid: str):
+def api_history_delete_one(role: str, eid: str, request: Request = None):
+    ident, deny = _auth_gate(request, "DELETE")
+    if deny:
+        return deny
     if role not in ROLES:
         return _history_role_error(role)
     with _HISTORY_LOCK:
@@ -375,25 +818,80 @@ def api_history_delete_one(role: str, eid: str):
             _history_save_unlocked(data)
     if not removed:
         return JSONResponse(status_code=404, content={"ok": False, "error": "记录不存在"})
-    return {"ok": True, "removed": removed}
+    audited = _audit_append({
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "action": "delete_one",
+        "role": role,
+        "eid": eid,
+        "operator": ident["name"],
+    })
+    body = {"ok": True, "removed": removed}
+    if not audited:
+        body["audit"] = False
+    return body
+
+
+@app.patch("/api/history/{role}/{eid}")
+def api_history_regrade(
+    role: str, eid: str, req: RegradeReq, request: Request = None
+):
+    ident, deny = _auth_gate(request, "PATCH")
+    if deny:
+        return deny
+    status, body = _regrade(role, eid, req.fields, ident["name"], req.confirm)
+    return JSONResponse(status_code=status, content=body)
+
+
+def _run_text(
+    role: str, req: TextReq | ResumeReq, now: float | None = None
+) -> tuple[int, dict, dict]:
+    """旧文本入口的限流 + 业务，可直接调用；返回 (状态码, 响应体, 响应头)。"""
+    ok, wait = _rate_take(now)
+    if not ok:
+        return 429, _rate_error(wait), {"Retry-After": str(wait)}
+    if role == "ticket":
+        r = handle_ticket(req.text)
+    elif role == "resume":
+        r = handle_resume(req.text, req.jd)
+    else:
+        r = handle_invoice(req.text)
+    # 与 /api/run/{role} 同一套分流与金额自洽校验，避免同内容两处结论不一。
+    body = dict(r)
+    body["pile"] = _pile(role, r)
+    out = r.get("output")
+    body["conflicts"] = (
+        _invoice_selfcheck(out)
+        if role == "invoice" and isinstance(out, dict)
+        else []
+    )
+    return (200, body, {}) if r["ok"] else (502, body, {})
 
 
 @app.post("/api/ticket")
-def api_ticket(req: TextReq):
-    r = handle_ticket(req.text)
-    return r if r["ok"] else JSONResponse(status_code=502, content=r)
+def api_ticket(req: TextReq, request: Request = None):
+    _, deny = _auth_gate(request, "POST")
+    if deny:
+        return deny
+    status, body, headers = _run_text("ticket", req)
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 @app.post("/api/resume")
-def api_resume(req: ResumeReq):
-    r = handle_resume(req.text, req.jd)
-    return r if r["ok"] else JSONResponse(status_code=502, content=r)
+def api_resume(req: ResumeReq, request: Request = None):
+    _, deny = _auth_gate(request, "POST")
+    if deny:
+        return deny
+    status, body, headers = _run_text("resume", req)
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 @app.post("/api/invoice")
-def api_invoice(req: TextReq):
-    r = handle_invoice(req.text)
-    return r if r["ok"] else JSONResponse(status_code=502, content=r)
+def api_invoice(req: TextReq, request: Request = None):
+    _, deny = _auth_gate(request, "POST")
+    if deny:
+        return deny
+    status, body, headers = _run_text("invoice", req)
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 @app.get("/")

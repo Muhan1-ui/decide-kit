@@ -4,7 +4,7 @@
 
 一个办公场景的路线选型台：8 个场景，每个场景放 2 条都能实际部署的路线同台跑，同一批样本、同一套字段级断言，每条路线重复 3 轮，最后产出一张带可信度分级的决策表。判据不是「哪个回答看起来更好」，而是「哪条路线在固定样本上稳定过更多条」。
 
-规模（2026-11-29 统一口径）：8 套测试配置，每场景 50 条样本，2 条路线 × 3 轮，主表共 **2,400 个 case-run**（8 × 50 × 2 × 3）。仓库现有样本文件 446 个（含 train 与语料；kb/gold 标注另计），`tests/` 下 1,859 条 javascript 断言，`routes/` 19 个 route 文件，`report/` 168 个文件，`docs/` 共 1,340 行。
+规模（2026-11-29 统一口径）：8 套测试配置，每场景 50 条样本，2 条路线 × 3 轮，主表共 **2,400 个 case-run**（8 × 50 × 2 × 3）。仓库现有样本文件 446 个（含 train 与语料；kb/gold 标注另计），`tests/` 下 2,259 条 javascript 断言，`routes/` 19 个 route 文件，`report/` 168 个文件，`docs/` 共 1,340 行。
 
 ## 为什么做这个
 
@@ -53,7 +53,7 @@ decide-kit/
 │  ├─ invoice/test/                # 50 条 OCR 文本化样本
 │  ├─ weekly/test/                 # 50 条多源材料
 │  └─ resume/{jd.md,test}/         # 1 份 JD + 50 条虚构简历
-├─ tests/                          # 8 套字段级断言，共 1,859 条
+├─ tests/                          # 8 套字段级断言，共 2,259 条
 │  └─ contract.yaml / meeting.yaml / sheet.yaml / kb.yaml /
 │     ticket.yaml / invoice.yaml / weekly.yaml / resume.yaml
 ├─ tools/                          # 断言生成、GT 校验、离线重判
@@ -170,7 +170,7 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 - 支持 `.txt` `.md` `.markdown` `.csv` `.tsv` `.json` `.log` `.docx` `.xlsx`
 - `.docx` / `.xlsx` 由 `demo/ingest.py` 用标准库解析（不依赖 python-docx / openpyxl）
 - PDF / `.doc` / `.xls` / 图片会被拒绝并说明原因：本机没接 OCR，也不装第三方解析库
-- 单文件上限 5 MB，单批最多 30 个，超过 6 万字的正文会截断
+- 单文件上限 5 MB，单批最多 30 个，超过 6 万字的正文会截断；服务端超限直接返回 413，不进入解析
 - 直接双击 `demo/index.html`（回放模式）时导入区置灰——没有后端就无法调模型
 - 导入结果只存在当前页面，刷新即丢
 
@@ -178,9 +178,9 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 按「会真的出问题」排序，不是按技术栈清单：
 
-1. **导入结果只落 JSON 单文件**（`demo/data/import-history.json`，每岗位上限 200 条）。数据量一大就会被滚掉，多进程写会互相覆盖。真要上生产，第一步是换 SQLite/Postgres，并按批次建表。
-2. **没有登录与审计**。演示是单机单人，不存在这个问题；一旦多人用，至少要「谁在什么时候导入了哪些文件、改判了什么」留痕——金融/央国企场景这块比登录本身更被问。
-3. **限流只做到进程级**：每分钟最多 30 次、单批 200 个文件。重启即清零，多进程不共享。真上生产要挪到网关层。
+1. **导入结果只落 JSON 单文件**（`demo/data/import-history.json`，每岗位上限 200 条）。数据量一大就会被滚掉，多进程写会互相覆盖。真要上生产，第一步是换 SQLite/Postgres，并按批次建表。已加 90 天留存期清理（`DECIDEKIT_RETENTION_DAYS` 可调）与删除审计。
+2. **登录与审计**：已加可选令牌与最小 RBAC（`DECIDEKIT_AUTH=on` 时生效，`/api/health` 会回显 `auth` 状态），审计覆盖导入、改判、删除、清理。
+3. **限流与配额**：已用 sqlite 跨进程共享配额，四个会调模型的入口共用 30 次/分钟（服务端无批量端点，由前端队列逐个提交）。
 4. **模型调用没有超时预算与失败熔断**。单次 2–4 秒，一批 200 个约 10 分钟；连续失败时不会自动停，只会逐条报错。
 
 其余边界：图片/PDF 不处理（本机无 OCR）、`.xlsx` 只读第一个工作表、导入历史刷新不丢但换浏览器不共享。

@@ -612,6 +612,10 @@
         <input type="file" hidden webkitdirectory directory multiple data-inputdir="resume"
                accept=".txt,.md,.markdown,.csv,.tsv,.json,.log,.docx,.xlsx">
       </div>
+      <div class="field" style="margin-top:10px">
+        <label for="rsJd">目标岗位 JD</label>
+        <textarea id="rsJd" placeholder="粘贴目标岗位的 JD（必填，决定这份简历按什么标准筛）"></textarea>
+      </div>
       <div class="drop-sum" data-sum="resume"></div>
       <ul class="drop-q" data-q="resume"></ul>
     </div>
@@ -737,7 +741,14 @@
   const short = (v, n) => { const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
   const DASH = '<span class="dash">—</span>';
   const dash = v => (v == null || v === '') ? DASH : esc(v);
-  const num  = v => (v == null || v === '' || isNaN(Number(v))) ? DASH : Number(v).toLocaleString('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const fmtAmount = v => {
+    if (v == null || (typeof v === 'string' && v.trim() === '')) return '—';
+    const n = typeof v === 'number' ? v
+      : Number(String(v).replace(/[¥￥$,，\s]/g, '').replace(/(元|圆|人民币|CNY|RMB)$/i, '').trim());
+    return isFinite(n) ? n.toLocaleString('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2}) : '—';
+  };
+  const sheetsNote = s => (s.sheetsTotal > 1)
+    ? '<div class="muted tiny">只读取了第 1 张工作表，共 ' + s.sheetsTotal + ' 张</div>' : '';
   const cnt  = v => Number(v || 0).toLocaleString('zh-CN');
 
   function toast(msg){
@@ -889,7 +900,8 @@
   $$('#evalTabs button').forEach(b => b.addEventListener('click', () => { evalTier = b.dataset.etier; renderEval(); }));
 
   /* ================= 财务 · 发票 ================= */
-  const inv = {filter:'all', q:'', openId:null, edits:{}, processed:new Set(), verdicts:{}};
+  const inv = {filter:'all', q:'', openId:null, edits:{}, processed:new Set(), verdicts:{}, edited:new Set()};
+  const PILE_MAP = {auto:'green', review:'yellow', error:'red'};
   const INV_FIELDS = [
     ['invoice_no','发票号码','text'],['issue_date','开票日期','text'],
     ['seller','销售方','text'],['buyer','购买方','text'],
@@ -900,11 +912,10 @@
   const invStatus = s => {
     const v = inv.verdicts[s.id];
     if (v === 'ok') return ['确认无误', 'ok'];
-    if (v === 'edited') return ['已修改', 'warn'];
     if (v === 'skip') return ['已跳过', 'mute'];
     if (s.pile === 'green') return ['自动放行', 'ok'];
     if (s.pile === 'yellow') return ['需人工', 'warn'];
-    return ['已拦截', 'bad'];
+    return ['失败', 'bad'];
   };
   function invVisible(){
     const q = inv.q.trim().toLowerCase();
@@ -937,15 +948,19 @@
       $('#invBody').innerHTML = rows.map(s => {
         const o = s.output || {};
         const st = invStatus(s);
+        const cf = s.conflicts || [];
+        const conflictCell = cf.length
+          ? '<span class="tag bad" title="' + esc(cf[0]) + '">金额不平</span>'
+          : (o.conflict ? '<span class="tag bad">冲突</span>' : DASH);
         return '<tr class="rowlink' + (inv.openId === s.id ? ' open' : '') + '" data-id="' + esc(s.id) + '"' + (s.type === 'import' ? ' data-import="1"' : '') + '>' +
           '<td><div class="who">' + (s.type === 'import' ? '<span class="pill ok new">NEW</span>' : '') + '<span class="avatar">票</span><div><div class="cellmain mono">' + dash(o.invoice_no) + '</div><div class="cellsub">' + esc(s.id) + '</div></div></div></td>' +
           '<td>' + dash(o.seller) + '</td>' +
           '<td>' + dash(o.buyer) + '</td>' +
-          '<td class="num">' + num(o.amount_excl_tax) + '</td>' +
-          '<td class="num">' + num(o.tax) + '</td>' +
-          '<td class="num">' + num(o.total) + '</td>' +
-          '<td><span class="pill ' + st[1] + '">' + st[0] + '</span></td>' +
-          '<td>' + (o.conflict ? '<span class="tag bad">冲突</span>' : DASH) + '</td>' +
+          '<td class="num">' + fmtAmount(o.amount_excl_tax) + '</td>' +
+          '<td class="num">' + fmtAmount(o.tax) + '</td>' +
+          '<td class="num">' + fmtAmount(o.total) + '</td>' +
+          '<td><span class="pill ' + st[1] + '">' + st[0] + '</span>' + (inv.edited.has(s.id) ? ' <span class="tag accent">已修改</span>' : '') + '</td>' +
+          '<td>' + conflictCell + '</td>' +
         '</tr>';
       }).join('');
     }
@@ -959,53 +974,89 @@
     const o = s.output || {};
     if (!inv.edits[id]) inv.edits[id] = {};
     const ed = inv.edits[id];
-    const val = k => (ed[k] !== undefined ? ed[k] : (o[k] == null ? '' : o[k]));
+    const isAmt = k => k === 'amount_excl_tax' || k === 'tax' || k === 'total';
+    const val = k => ed[k] !== undefined ? ed[k] : (isAmt(k) ? fmtAmount(o[k]) : (o[k] == null ? '' : o[k]));
     const fields = INV_FIELDS.map(f => {
       const k = f[0], label = f[1];
       const changed = ed[k] !== undefined && String(ed[k]) !== String(o[k] == null ? '' : o[k]);
       return '<div class="field' + (changed ? ' changed' : '') + '" data-field="' + k + '">' +
         '<label for="fld-' + k + '">' + label + '</label>' +
         '<input id="fld-' + k + '" data-key="' + k + '" value="' + esc(val(k)) + '" autocomplete="off">' +
-        '<div class="diff">' + (changed ? '模型原值 ' + esc(String(o[k] == null ? '—' : o[k])) : '') + '</div>' +
+        '<div class="diff">' + (changed ? '模型原值 ' + esc(isAmt(k) ? fmtAmount(o[k]) : String(o[k] == null ? '—' : o[k])) : '') + '</div>' +
       '</div>';
     }).join('');
     const items = Array.isArray(o.items) ? o.items : [];
-    const conflictBox = o.conflict
-      ? '<div class="conflict"><b>模型标了冲突</b>　' + esc(o.conflict_note || '未给出说明') + '</div>'
-      : '<div class="conflict clean"><b>模型未标冲突</b>　字段间未发现互相矛盾的取值。</div>';
+    const cf = Array.isArray(s.conflicts) ? s.conflicts : [];
+    const conflictBox = (cf.length
+      ? '<div class="conflict"><b>后端自洽校验</b>　' + cf.map(esc).join('<br>') + '</div>'
+      : '') +
+      (o.conflict
+        ? '<div class="conflict"><b>模型标了冲突</b>　' + esc(o.conflict_note || '未给出说明') + '</div>'
+        : '<div class="conflict clean"><b>模型未标冲突</b>　字段间未发现互相矛盾的取值。</div>');
 
     const body = conflictBox +
       '<div class="gtline">' +
         '<span class="tag">类型 ' + esc(s.type) + '</span>' +
         '<span class="tag ' + (s.pile === 'green' ? 't-high' : 't-mid') + '">' + (s.pile === 'green' ? '绿堆' : '黄堆') + '</span>' +
+        (s.confirmed_at ? '<span class="tag t-high">已确认 · ' + esc(s.confirmed_by || '—') + '</span>' : '') +
         '<span class="tag ' + (s.assertPass ? '' : 'bad') + '">' + (s.assertPass == null ? '断言 —' : (s.assertPass ? '断言全过' : '断言未过')) + '</span>' +
       '</div>' +
+      sheetsNote(s) +
       '<div class="fgrid">' + fields + '</div>' +
       '<div class="readonly-line"><span>明细行（只读）</span><b>' + items.length + ' 行</b></div>';
 
-    const foot = '<button class="btn primary" data-act="ok">确认无误</button>' +
-      '<button class="btn" data-act="edited">已修改</button>' +
+    const replay = s.type !== 'import';
+    const replayAttr = replay ? ' disabled title="回放数据（跑批结果），不入库；请先导入文件再改判"' : '';
+    const foot = '<button class="btn primary" data-act="ok"' + replayAttr + '>确认无误</button>' +
+      '<button class="btn" data-act="edited"' + replayAttr + '>已修改</button>' +
       '<button class="btn ghost" data-act="skip">跳过</button>' +
       '<span class="spacer"></span>' +
       '<button class="btn ghost" data-act="queue">返回队列</button>' +
-      delHistBtn(s);
+      delHistBtn(s) +
+      (replay ? '<span class="muted tiny" style="flex-basis:100%">回放数据不入库：改动只存在本页内存，刷新即恢复原判</span>' : '');
 
     $('#invWorkspace').innerHTML = drawerShell('发票 ' + esc(s.id), '来源 ' + esc(s.type || '—') + ' · 抽屉内可直接改字段', body, foot);
     openDrawer('#invDrawer');
     renderInvoice();
   }
-  function finishInvoice(kind){
+  async function finishInvoice(kind, btn){
     const id = inv.openId;
     if (!id) return;
     if (kind === 'queue'){
       inv.processed.delete(id);
       delete inv.verdicts[id];
+      inv.edited.delete(id);
       delete inv.edits[id];
       toast('已放回队列：' + id);
     } else {
-      inv.processed.add(id);
-      inv.verdicts[id] = kind;
-      toast({ok:'已确认无误：', edited:'已记录修改：', skip:'已跳过：'}[kind] + id);
+      const s = invById(id), o = s.output || {}, ed = inv.edits[id] || {};
+      const fields = {};
+      Object.keys(ed).forEach(k => {
+        if (String(ed[k]) !== String(o[k] == null ? '' : o[k])) fields[k] = ed[k];
+      });
+      /* 导入行：确认无误即使没改动也要落库（confirm 审计）；已修改只发与模型原值不同的字段 */
+      if (s.type === 'import' && (kind === 'ok' || kind === 'edited') && (kind === 'ok' || Object.keys(fields).length)){
+        const orig = btn ? btn.textContent : '';
+        if (btn){ btn.disabled = true; btn.textContent = '保存中…'; }
+        try {
+          const r = await patchRecord('invoice', id, fields, {method:'PATCH'}, true);
+          if (r.item && r.item.output) s.output = r.item.output;
+          if (r.item && r.item.pile) s.pile = PILE_MAP[r.item.pile] || s.pile;
+          if (r.item && r.item.confirmed_at){ s.confirmed_at = r.item.confirmed_at; s.confirmed_by = r.item.confirmed_by; }
+          s.conflicts = Array.isArray(r.conflicts) ? r.conflicts : [];
+          inv.processed.add(id);
+          if (kind === 'edited') inv.edited.add(id); else inv.verdicts[id] = kind;
+          toast('已保存 v' + r.item.version + '：' + id);
+        } catch (err){
+          if (btn){ btn.disabled = false; btn.textContent = orig; }
+          toast(err.message);
+          return;                        /* 失败：不标记已处理，抽屉留在原地可重试 */
+        }
+      } else {
+        inv.processed.add(id);
+        if (kind === 'edited') inv.edited.add(id); else inv.verdicts[id] = kind;
+        toast({ok:'已确认无误：', edited:'已记录修改：', skip:'已跳过：'}[kind] + id);
+      }
     }
     inv.openId = null;
     closeDrawers();
@@ -1017,7 +1068,7 @@
   });
   $('#invWorkspace').addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
-    if (b) finishInvoice(b.dataset.act);
+    if (b) finishInvoice(b.dataset.act, b);
   });
   $('#invWorkspace').addEventListener('input', e => {
     const input = e.target.closest('input[data-key]');
@@ -1052,8 +1103,12 @@
   function eduOf(s){ return String(s.education || '').replace(/^[一-龥]{2,4}，/, '').replace(/，/g, ' · '); }
   function rsDecision(s){
     if (rs.ops[s.id]) return rs.ops[s.id];
-    if (s.pile === 'yellow') return '待定';
-    return ((s.output || {}).decision === '进面') ? '进面' : '淘汰';
+    const d = String((s.output || {}).decision || '').trim();
+    /* 服务端给 auto/review/error，入库后被 PILE_MAP 转成绿/黄/红，两种取值都要认 */
+    const p = s.pile === 'green' ? 'auto' : (s.pile === 'yellow' ? 'review' : (s.pile === 'red' ? 'error' : s.pile));
+    if (p === 'auto') return d === '进面' ? '进面' : '淘汰';
+    if (p === 'review') return '待定';
+    return '失败';
   }
   const decisionCls = d => d === '进面' ? 'ok' : (d === '待定' ? 'warn' : 'mute');
   function rsVisible(){
@@ -1117,6 +1172,7 @@
         '<span class="tag">分数 ' + (o.score == null ? '—' : o.score) + '</span>' +
         '<span class="tag">类型 ' + esc(s.type || '—') + '</span>' +
         '<span class="tag ' + (s.pile === 'green' ? 't-high' : 't-mid') + '">' + (s.pile === 'green' ? '绿堆' : '黄堆') + '</span></div>' +
+      sheetsNote(s) +
       '<p class="reason">' + esc(o.reason || '模型未给出理由。') + '</p>' +
       '<div class="sec-t">命中要点 ' + (o.hits || []).length + '</div>' +
       '<div class="chips">' + chipList(o.hits, 't-high') + '</div>' +
@@ -1126,9 +1182,12 @@
       '<div class="chips">' + chipList(o.risks, 't-mid') + '</div>' +
       '<div class="sec-t">简历原文</div>' +
       '<div class="resume-text">' + mdLite(s.education ? s.education + '\n\n' + (s.input || '') : (s.input || '')) + '</div>';
+    const replay = s.type !== 'import';
+    const replayAttr = replay ? ' disabled title="回放数据（跑批结果），不入库；请先导入文件再改判"' : '';
     const foot = ['进面','待定','淘汰'].map(k =>
-      '<button class="btn' + (d === k ? ' ops-active' : '') + '" data-op="' + k + '">' + k + '</button>').join('') +
-      '<span class="spacer"></span><button class="btn ghost" data-close>返回队列</button>' + delHistBtn(s);
+      '<button class="btn' + (d === k ? ' ops-active' : '') + '" data-op="' + k + '"' + replayAttr + '>' + k + '</button>').join('') +
+      '<span class="spacer"></span><button class="btn ghost" data-close>返回队列</button>' + delHistBtn(s) +
+      (replay ? '<span class="muted tiny" style="flex-basis:100%">回放数据不入库：改动只存在本页内存，刷新即恢复原判</span>' : '');
     $('#candDetail').innerHTML = drawerShell(esc(nameOf(s)), esc(s.id) + ' · 点按钮改判，表格同步更新', body, foot);
     openDrawer('#rsDrawer');
     renderResume();
@@ -1137,13 +1196,30 @@
     const tr = e.target.closest('tr[data-id]');
     if (tr) openCandidate(tr.dataset.id);
   });
-  $('#candDetail').addEventListener('click', e => {
+  $('#candDetail').addEventListener('click', async e => {
     const b = e.target.closest('[data-op]');
     if (!b || !rs.openId) return;
-    rs.ops[rs.openId] = b.dataset.op;
-    rs.changed.add(rs.openId);
-    toast('已改判为「' + b.dataset.op + '」：' + nameOf(rsById(rs.openId)));
-    const id = rs.openId;
+    const id = rs.openId, val = b.dataset.op, s = rsById(id);
+    const prevOp = rs.ops[id], wasChanged = rs.changed.has(id);
+    rs.ops[id] = val;
+    rs.changed.add(id);
+    if (s.type === 'import'){
+      try {
+        const r = await patchRecord('resume', id, {decision: val}, {method:'PATCH'});
+        if (r.item && r.item.output) s.output = r.item.output;
+        if (r.item && r.item.pile) s.pile = PILE_MAP[r.item.pile] || s.pile;
+        delete rs.ops[id];   // 以服务端回写的 output.decision 为准，避免 auto 一律落成「进面」
+        toast('已保存 v' + r.item.version + '：' + nameOf(s));
+      } catch (err){
+        if (prevOp === undefined) delete rs.ops[id]; else rs.ops[id] = prevOp;
+        if (wasChanged) rs.changed.add(id); else rs.changed.delete(id);
+        toast(err.message);
+        renderResume();
+        return;
+      }
+    } else {
+      toast('已改判为「' + val + '」：' + nameOf(s));
+    }
     closeDrawers();
     renderResume();
     openCandidate(id);
@@ -1195,7 +1271,7 @@
           const low = conf < 0.9;
           const pend = isPending(s);
           const done = tk.redone.has(s.id);
-          const st = pend ? '待人工' : (done ? '已改判' : '自动');
+          const st = pend ? '待人工' : (s.pile === 'red' ? '失败' : '自动归类');
           return '<button class="tcard' + (low ? ' low' : '') + (done ? ' done' : '') + '" data-id="' + esc(s.id) + '"' + (s.type === 'import' ? ' data-import="1"' : '') + '>' +
             '<div class="sm">' + esc(short(s.input || o.reason || s.id, 72)) + '</div>' +
             '<div class="meta">' + (s.type === 'import' ? '<span class="pill ok new">NEW</span>' : '') + '<span class="confbar' + (low ? ' low' : '') + '"><i style="width:' + Math.round(conf * 100) + '%"></i></span>' +
@@ -1209,7 +1285,7 @@
     const t = DATA.ticket.stats || {};
     $('#ticketFoot').innerHTML = '<span>共 <b>' + (t.total || DATA.ticket.total) + '</b> 条 · 自动归类 <b>' + (t.auto || 0) + '</b> · 待人工 <b>' + (t.pending || 0) +
       '</b> · 置信度阈值 <b>' + Number(t.lowConfCutoff || 0.9).toFixed(2) + '</b>（最低 ' + Number(t.minConfidence || 0).toFixed(2) + '）</span>' +
-      '<span class="muted tiny">改动只存在本页内存里，刷新即回到 bundle 原判</span>';
+      '<span class="muted tiny">导入行：改判已入库，刷新后仍保留（可在审计日志里查到）；回放行：回放数据不入库</span>';
   }
   function openTicket(id){
     const s = tkById(id);
@@ -1218,21 +1294,24 @@
     const o = s.output || {};
     const cat = effCat(s);
     const conf = Number(o.confidence || 0);
+    const replay = s.type !== 'import';
+    const replayAttr = replay ? ' disabled title="回放数据（跑批结果），不入库；请先导入文件再改判"' : '';
     const body =
       '<div class="kv">' +
         '<span class="k">工单编号</span><span class="mono">' + esc(s.type === 'import' ? (s.label || s.id) : s.id) + '</span>' +
         '<span class="k">模型类别</span><span>' + esc(o.category || '—') + ' <span class="tag">置信度 ' + conf.toFixed(2) + '</span></span>' +
         '<span class="k">次要诉求</span><span>' + dash(o.secondary) + '</span>' +
         '<span class="k">状态</span><span>' + (isPending(s) ? '<span class="pill warn">待人工</span>' : '<span class="pill ok">自动归类</span>') + '</span>' +
-      '</div>' +
+      '</div>' + sheetsNote(s) +
       (o.reason ? '<div class="sec-t">判定理由</div><div class="reason">' + esc(o.reason) + '</div>' : '') +
       (o.evidence ? '<div class="sec-t">原文依据</div><div class="drawer-text">' + esc(o.evidence) + '</div>' : '') +
       '<div class="sec-t">原文</div><div class="drawer-text">' + esc(s.input || '—') + '</div>' +
       '<div class="sec-t">改判为</div>' +
       '<div class="cat-grid">' + CATS.map(c =>
-        '<button class="btn' + (c === cat ? ' cur' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>';
+        '<button class="btn' + (c === cat ? ' cur' : '') + '" data-cat="' + esc(c) + '"' + replayAttr + '>' + esc(c) + '</button>').join('') + '</div>';
     const foot = '<button class="btn ghost" data-close>返回看板</button><span class="spacer"></span>' +
-      '<button class="btn" data-reset>恢复模型原判</button>' + delHistBtn(s);
+      '<button class="btn" data-reset>恢复模型原判</button>' + delHistBtn(s) +
+      (replay ? '<span class="muted tiny" style="flex-basis:100%">回放数据不入库：改动只存在本页内存，刷新即恢复原判</span>' : '');
     $('#tkDrawerHost').innerHTML = drawerShell(esc('工单 ' + (s.type === 'import' ? (s.label || s.id) : s.id)),'点类别即改判，卡片会落到新列并标「已改判」', body, foot);
     openDrawer('#drawer');
     renderTicket();
@@ -1241,12 +1320,29 @@
     const c = e.target.closest('button.tcard[data-id]');
     if (c) openTicket(c.dataset.id);
   });
-  $('#tkDrawerHost').addEventListener('click', e => {
+  $('#tkDrawerHost').addEventListener('click', async e => {
     const cat = e.target.closest('[data-cat]');
     if (cat && tk.sel){
-      tk.override[tk.sel] = cat.dataset.cat;
-      tk.redone.add(tk.sel);
-      toast('已改判为「' + cat.dataset.cat + '」：' + tk.sel);
+      const id = tk.sel, val = cat.dataset.cat, s = tkById(id);
+      const prevOverride = tk.override[id], wasRedone = tk.redone.has(id);
+      tk.override[id] = val;
+      tk.redone.add(id);
+      if (s.type === 'import'){
+        try {
+          const r = await patchRecord('ticket', id, {category: val}, {method:'PATCH'});
+          if (r.item && r.item.pile) s.pile = PILE_MAP[r.item.pile] || s.pile;
+          if (r.item && r.item.pile === 'review') tk.redone.delete(id); else tk.redone.add(id);
+          toast('已保存 v' + r.item.version + '：' + id);
+        } catch (err){
+          if (prevOverride === undefined) delete tk.override[id]; else tk.override[id] = prevOverride;
+          if (wasRedone) tk.redone.add(id); else tk.redone.delete(id);
+          toast(err.message);
+          renderTicket();
+          return;
+        }
+      } else {
+        toast('已改判为「' + val + '」：' + id);
+      }
       closeDrawers();
       renderTicket();
       return;
@@ -1279,6 +1375,42 @@
   /* ================= 批量导入 ================= */
   /* 回放模式（file://）没有本地服务；真跑模式下同源请求 /api/run/{role} */
   const API = location.protocol === 'file:' ? null : '';
+  /* 统一带令牌：401 时问一次令牌并重试一次，仍失败交给调用方 toast */
+  async function dkFetch(url, opts){
+    opts = opts || {};
+    const withAuth = o => {
+      const h = new Headers(o.headers || {});
+      const t = sessionStorage.getItem('dk_token');
+      if (t) h.set('Authorization', 'Bearer ' + t);
+      return Object.assign({}, o, {headers: h});
+    };
+    let res = await fetch(url, withAuth(opts));
+    if (res.status === 401 && !opts._retried){
+      const t = prompt('需要访问令牌（找管理员要）');
+      if (t && t.trim()) sessionStorage.setItem('dk_token', t.trim());
+      res = await fetch(url, withAuth(Object.assign({}, opts, {_retried: true})));
+      if (res.status === 401) toast('令牌无效或缺失，操作未完成');
+    }
+    return res;
+  }
+  /* 三个岗位台共用：PATCH 改判并返回 {ok, item}；网络或后端失败都抛带文案的 Error */
+  async function patchRecord(role, id, fields, opts, confirm){
+    if (API === null) throw new Error('当前是回放模式，无法保存改判');
+    let res;
+    try {
+      res = await dkFetch(API + '/api/history/' + role + '/' + id, Object.assign({
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(confirm ? {fields: fields, confirm: true} : {fields: fields})
+      }, opts));
+    } catch (err){
+      throw new Error('连不上本地服务');
+    }
+    const r = await res.json().catch(() => null);
+    if (!res.ok || !r || r.ok !== true){
+      throw new Error((r && r.error) ? String(r.error) : ('HTTP ' + res.status));
+    }
+    return r;
+  }
   const DROP_ID = {invoice:'invDrop', resume:'rsDrop', ticket:'tkDrop'};
   const CLEAR_HIST_BTN = {
     invoice: '<button class="linkbtn" data-clearhistory="invoice">清空历史</button>',
@@ -1408,6 +1540,15 @@
     }).join('');
   }
 
+  function rsJdValue(){ const el = $('#rsJd'); return el ? el.value.trim() : ''; }
+  function rsJdReady(){
+    if (rsJdValue()) return true;
+    toast('请先粘贴岗位 JD，否则无法判断简历是否匹配');
+    const el = $('#rsJd');
+    if (el) el.focus();
+    return false;
+  }
+
   async function impProcess(role){
     const st = IMPORT[role];
     for (let i = 0; i < st.items.length; i++){
@@ -1416,11 +1557,12 @@
       if (it.file.size === 0){ it.status = '失败：文件为空'; impRender(role); continue; }
       it.status = '处理中';
       impRender(role);
-      const fd = new FormData();
-      fd.append('file', it.file, it.file.name);
+      const form = new FormData();
+      form.append('file', it.file, it.file.name);
+      if (role === 'resume') form.append('jd', rsJdValue());
       const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
       try {
-        const res = await fetch(API + '/api/run/' + role, {method:'POST', body:fd});
+        const res = await dkFetch(API + '/api/run/' + role, {method:'POST', body:form});
         if (res.status === 429){
           it.status = '失败：导入太频繁，等 1 分钟再点重试';
           it.ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
@@ -1436,10 +1578,12 @@
             it.status = '失败：' + short(msg, 40);
           } else {
             st.seq++;
-            const pile = {auto:'green', review:'yellow', error:'red'}[r.pile] || 'yellow';
+            const pile = PILE_MAP[r.pile] || 'yellow';
             DATA[role].samples.unshift({
               id: r.id || ('import-' + Date.now() + '-' + st.seq), type: 'import',
-              pile: pile, latency: r.latency_ms || 0, assertPass: r.pile === 'auto', failures: [],
+              pile: pile, conflicts: Array.isArray(r.conflicts) ? r.conflicts : [],
+              latency: r.latency_ms || 0, assertPass: r.pile === 'auto', failures: [],
+              sheetsTotal: (r.meta && r.meta.sheets_total) || 0,
               gt: {}, rawOutput: r.raw || '', output: r.output || {}, input: r.text || '', label: r.name
             });
             it.status = r.pile === 'auto' ? '自动放行' : (r.pile === 'review' ? '需人工' : '失败：' + short(String(r.error || '处理未通过'), 40));
@@ -1512,16 +1656,17 @@
 
   /* 页面加载时回灌本地历史（只在能连后端时） */
   async function loadHistory(role){
-    const r = await fetch(API + '/api/history/' + role).then(x => x.json()).catch(() => null);
+    const r = await dkFetch(API + '/api/history/' + role).then(x => x.json()).catch(() => null);
     if (!r || !r.ok) return 0;
-    const map = {auto:'green', review:'yellow', error:'red'};
     let added = 0;
     (r.items || []).forEach(it => {
       if (DATA[role].samples.some(s => s.id === it.id)) return;
       DATA[role].samples.unshift({
-        id: it.id, type: 'import', pile: map[it.pile] || 'yellow',
+        id: it.id, type: 'import', pile: PILE_MAP[it.pile] || 'yellow',
+        conflicts: Array.isArray(it.conflicts) ? it.conflicts : [],
         latency: it.latency_ms || 0, assertPass: it.pile === 'auto', failures: [],
         gt: {}, rawOutput: JSON.stringify(it.output || {}), output: it.output || {},
+        confirmed_at: it.confirmed_at, confirmed_by: it.confirmed_by,
         input: it.text || '', label: it.name, createdAt: it.created_at
       });
       added++;
@@ -1545,6 +1690,7 @@
 
   $$('[data-pick]').forEach(b => b.addEventListener('click', () => {
     if (API === null) return;
+    if (b.dataset.pick === 'resume' && !rsJdReady()) return;
     const inp = $('[data-input="' + b.dataset.pick + '"]');
     if (inp) inp.click();
   }));
@@ -1552,6 +1698,7 @@
     if (!b.dataset.pickdir) return;
     b.addEventListener('click', () => {
       if (API === null) return;
+      if (b.dataset.pickdir === 'resume' && !rsJdReady()) return;
       const inp = $('[data-inputdir="' + b.dataset.pickdir + '"]');
       if (inp) inp.click();
     });
@@ -1583,6 +1730,7 @@
       e.preventDefault();
       root.classList.remove('over');
       if (API === null) return;
+      if (role === 'resume' && !rsJdReady()) return;
       enqueueFiles(role, e.dataTransfer.files);
     });
   });
@@ -1617,7 +1765,7 @@
     if (!confirm('从本地历史里删除这条导入记录？页面里的这条也会消失。')) return;
     let res = null, r = null;
     try {
-      res = await fetch(API + '/api/history/' + role + '/' + id, {method:'DELETE'});
+      res = await dkFetch(API + '/api/history/' + role + '/' + id, {method:'DELETE'});
       r = await res.json().catch(() => null);
     } catch (err){
       r = null;
@@ -1642,7 +1790,7 @@
     if (!confirm('清空本地已存的导入记录？页面里的导入行也会一起消失。')) return;
     let r = null;
     try {
-      const res = await fetch(API + '/api/history/' + role, {method:'DELETE'});
+      const res = await dkFetch(API + '/api/history/' + role, {method:'DELETE'});
       r = await res.json().catch(() => null);
     } catch (err){
       r = null;

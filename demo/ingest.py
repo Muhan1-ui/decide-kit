@@ -2,9 +2,11 @@
 
 对外只有一个纯函数：
 
-    extract(filename, data) -> (text, kind)
+    extract(filename, data) -> (text, kind, meta)
 
-kind ∈ {"text", "docx", "xlsx"}。不支持的格式抛 ValueError，消息里直接写下一步怎么办。
+kind ∈ {"text", "docx", "xlsx"}。meta 是附加信息 dict，xlsx 至少含
+{"sheets_total": n, "sheets_read": 1}，其它格式为 {}。
+不支持的格式抛 ValueError，消息里直接写下一步怎么办。
 本模块无副作用，不读写磁盘、不联网。
 """
 import html
@@ -19,7 +21,31 @@ SUPPORTED = {
 
 MAX_CHARS = 60000
 
+# 解压预算：用 ZipInfo.file_size 累加，不解压就能判断，防 zip 炸弹。
+MAX_UNZIPPED = 50 * 1024 * 1024
+MAX_MEMBER = 20 * 1024 * 1024
+MAX_MEMBERS = 2000
+
 _IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic"}
+
+
+def _check_zip_budget(zf: zipfile.ZipFile) -> None:
+    infos = zf.infolist()
+    if len(infos) > MAX_MEMBERS:
+        raise ValueError(
+            f"文件解压后过大（成员数 {len(infos)} 超过 {MAX_MEMBERS}），请确认是正常 Office 文档"
+        )
+    total = sum(i.file_size for i in infos)
+    if total > MAX_UNZIPPED:
+        raise ValueError(
+            f"文件解压后过大（{total} 字节），请确认是正常 Office 文档"
+        )
+    for i in infos:
+        if i.file_size > MAX_MEMBER:
+            raise ValueError(
+                f"文件解压后过大（单个成员 {i.filename} 解压后 {i.file_size} 字节），"
+                "请确认是正常 Office 文档"
+            )
 
 
 def _truncate(text: str) -> str:
@@ -47,6 +73,7 @@ def _decode_text(data: bytes) -> str:
 def _docx_text(data: bytes) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            _check_zip_budget(zf)
             xml = zf.read("word/document.xml").decode("utf-8", errors="replace")
     except (zipfile.BadZipFile, KeyError, OSError) as e:
         raise ValueError(f"docx 解析失败：{e}") from e
@@ -57,12 +84,14 @@ def _docx_text(data: bytes) -> str:
     return text.strip()
 
 
-def _xlsx_text(data: bytes) -> str:
+def _xlsx_text(data: bytes) -> tuple[str, int]:
+    """返回 (第一张工作表的文本, 实际工作表总数)。"""
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, OSError) as e:
         raise ValueError(f"xlsx 解析失败：{e}") from e
     try:
+        _check_zip_budget(zf)
         names = zf.namelist()
         shared: list[str] = []
         if "xl/sharedStrings.xml" in names:
@@ -71,16 +100,14 @@ def _xlsx_text(data: bytes) -> str:
                 parts = re.findall(r"<t\b[^>]*>(.*?)</t>", si, re.S)
                 shared.append(html.unescape("".join(parts)))
 
-        if "xl/worksheets/sheet1.xml" in names:
-            sheet = "xl/worksheets/sheet1.xml"
-        else:
-            cands = sorted(
-                n for n in names
-                if re.fullmatch(r"xl/worksheets/sheet[^/]*\.xml", n)
-            )
-            if not cands:
-                raise KeyError("找不到工作表 sheet*.xml")
-            sheet = cands[0]
+        cands = sorted(
+            n for n in names
+            if re.fullmatch(r"xl/worksheets/sheet[^/]*\.xml", n)
+        )
+        sheets_total = len(cands)
+        if not cands:
+            raise KeyError("找不到工作表 sheet*.xml")
+        sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in names else cands[0]
 
         xml = zf.read(sheet).decode("utf-8", errors="replace")
     except (KeyError, OSError) as e:
@@ -113,11 +140,11 @@ def _xlsx_text(data: bytes) -> str:
                 )
             cells.append(val.replace("\t", " ").replace("\r", "").replace("\n", " "))
         lines.append("\t".join(cells))
-    return "\n".join(lines).strip()
+    return "\n".join(lines).strip(), sheets_total
 
 
-def extract(filename: str, data: bytes) -> tuple[str, str]:
-    """返回 (文本, 抽取方式)。抽取方式 ∈ {"text","docx","xlsx"}。"""
+def extract(filename: str, data: bytes) -> tuple[str, str, dict]:
+    """返回 (文本, 抽取方式, meta)。抽取方式 ∈ {"text","docx","xlsx"}。"""
     name = filename or ""
     suffix = ("." + name.rsplit(".", 1)[1].lower()) if "." in name else ""
 
@@ -136,18 +163,22 @@ def extract(filename: str, data: bytes) -> tuple[str, str]:
         text = _clean(_docx_text(data))
         if not text:
             raise ValueError("文件内容为空")
-        return _truncate(text), "docx"
+        return _truncate(text), "docx", {}
 
     if suffix == ".xlsx":
-        text = _clean(_xlsx_text(data))
+        text, sheets_total = _xlsx_text(data)
+        text = _clean(text)
         if not text:
             raise ValueError("文件内容为空")
-        return _truncate(text), "xlsx"
+        text = _truncate(text)
+        if sheets_total > 1:
+            text += f"\n（只读取了第 1 张工作表，共 {sheets_total} 张；其余工作表未处理）"
+        return text, "xlsx", {"sheets_total": sheets_total, "sheets_read": 1}
 
     text = _clean(_decode_text(data))
     if not text:
         raise ValueError("文件内容为空")
-    return text, "text"
+    return text, "text", {}
 
 
 if __name__ == "__main__":
@@ -157,5 +188,5 @@ if __name__ == "__main__":
     path = sys.argv[1]
     with open(path, "rb") as f:
         raw = f.read()
-    body, how = extract(path, raw)
-    print((len(body), how, body[:200]))
+    body, how, meta = extract(path, raw)
+    print((len(body), how, meta, body[:200]))
