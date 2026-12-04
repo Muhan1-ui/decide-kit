@@ -3,3 +3,5 @@
 fastapi==0.133.1
 uvicorn==0.41.0
 pydantic==2.13.4
+# FastAPI 的 Form/File 上传依赖（server.py 的 /api/run 用了 Form），漏了它 import server 就崩
+python-multipart==0.0.32
