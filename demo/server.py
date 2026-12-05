@@ -747,13 +747,13 @@ def _regrade(
         before = copy.deepcopy(before)
         merged = {**before, **fields}
         conflicts = _invoice_selfcheck(merged) if role == "invoice" else []
-        version = (item.get("version") or 1) + 1
+        expected_version = item.get("version") or 1
+        version = expected_version + 1
         ts = datetime.now().isoformat(timespec="seconds")
 
         if "original_output" not in item:
             item["original_output"] = copy.deepcopy(before)
         item["output"] = merged
-        item["version"] = version
         item["updated_at"] = ts
         item["updated_by"] = operator
         item["pile"] = _pile(role, {"ok": True, "output": merged})
@@ -762,10 +762,21 @@ def _regrade(
             item["confirmed_at"] = ts
             item["confirmed_by"] = operator
 
+        item["expected_version"] = expected_version
         try:
             store.upsert_record(role, item)
+        except store.VersionConflict as e:
+            # 这次改判没有发生，不写审计；让调用方重新加载后再改。
+            return 409, {
+                "error": "版本已变，请重新加载后再改",
+                "expected": e.expected,
+                "actual": e.actual,
+            }
         except Exception:  # noqa: BLE001
             return 500, {"ok": False, "stage": "persist", "error": "主记录写入失败"}
+        item.pop("expected_version", None)
+        # 版本由 DB 自增，这里只是把结果带回响应，不参与写入。
+        item["version"] = version
 
         line = {
             "ts": ts,

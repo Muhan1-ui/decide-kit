@@ -1747,3 +1747,418 @@ class BreakerServerTest(unittest.TestCase):
         result = server._run("resume", "x", good)
         self.assertTrue(result["ok"])
         self.assertEqual(result["output"]["decision"], "进面")
+
+
+# ---- PG 后端专项：SQLite 环境下自动跳过 -------------------------------------
+
+PG_DSN = os.environ.get("DECIDEKIT_DB", "")
+IS_PG = PG_DSN.startswith("postgres")
+
+
+@unittest.skipUnless(IS_PG, "需要 DECIDEKIT_DB 指向 PostgreSQL")
+class PgBackendTest(unittest.TestCase):
+    """PG 后端：真并发、与 SQLite 行为一致、占位符适配不误伤。"""
+
+    ROLE = "pg-suite"
+
+    def setUp(self):
+        self._db = store.DB_PATH
+        store.DB_PATH = PG_DSN
+        store.delete_all(self.ROLE)
+
+    def tearDown(self):
+        try:
+            store.delete_all(self.ROLE)
+        finally:
+            store.DB_PATH = self._db
+
+    def test_three_processes_write_120_records_without_loss(self):
+        env = dict(os.environ)
+        env["DECIDEKIT_DB"] = PG_DSN
+        env["PYTHONPATH"] = os.pathsep.join(
+            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
+        )
+        procs = []
+        for p in range(3):
+            code = (
+                "import store\n"
+                "assert store._is_pg(), store.DB_PATH.split('://')[0]\n"
+                "for i in range(40):\n"
+                f"    store.upsert_record({self.ROLE!r}, "
+                f"{{'id': 'p{p}-' + str(i), 'role': {self.ROLE!r}, "
+                "'created_at': '2026-12-05T00:00:00'})\n"
+            )
+            procs.append(subprocess.Popen(
+                [sys.executable, "-c", code],
+                cwd=str(pathlib.Path(__file__).resolve().parent.parent),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ))
+        for proc in procs:
+            _, err = proc.communicate(timeout=120)
+            self.assertEqual(proc.returncode, 0, err)
+
+        # 独立 psycopg 连接直接查库，确认数据真的落在 PG 且没有重复/丢失。
+        import psycopg
+        with psycopg.connect(PG_DSN) as direct:
+            count, distinct = direct.execute(
+                "SELECT count(*), count(DISTINCT id) FROM records WHERE role = %s",
+                (self.ROLE,),
+            ).fetchone()
+        print(f"\n[pg-concurrency] count={count} distinct_id={distinct}")
+        self.assertEqual(count, 120)
+        self.assertEqual(distinct, 120)
+
+        rows = store.list_records(self.ROLE)
+        self.assertEqual(len(rows), 120)
+        want = {"p%d-%d" % (p, i) for p in range(3) for i in range(40)}
+        self.assertEqual({r["id"] for r in rows}, want)
+
+    def test_sqlite_and_pg_agree_on_upsert_purge_list(self):
+        role = "pg-consistency"
+        now = datetime.now()
+        stamp = now.strftime("%Y%m%d%H%M%S%f")
+        old = (now - timedelta(days=100)).isoformat(timespec="seconds")
+        fresh = now.isoformat(timespec="seconds")
+        cutoff = (now - timedelta(days=90)).isoformat(timespec="seconds")
+
+        def run(backend, src):
+            saved = store.DB_PATH
+            store.DB_PATH = backend
+            try:
+                store.delete_all(role)
+                store.upsert_record(role, {"id": "old", "created_at": old})
+                store.upsert_record(role, {"id": "new", "created_at": fresh})
+                store.upsert_record(
+                    role, {"id": "new", "created_at": fresh, "version": 2}
+                )
+                removed = store.purge_before(cutoff)
+                rows = store.list_records(role)
+                got = store.get_record(role, "new")
+                before = store.sum_usage(7)
+                for tokens in (7, 5):
+                    store.append_usage(
+                        role, "m", {"prompt_tokens": tokens}, 1, ts=fresh
+                    )
+                after = store.sum_usage(7)
+                delta = (
+                    after["calls"] - before["calls"],
+                    after["prompt_tokens"] - before["prompt_tokens"],
+                )
+                imported = (store.import_audit_jsonl(src),
+                            store.import_audit_jsonl(src))
+                deleted = (store.delete_one(role, "old"),
+                           store.delete_one(role, "new"))
+                return (
+                    removed,
+                    [(r["id"], r["version"]) for r in rows],
+                    got["version"],
+                    delta,
+                    imported,
+                    deleted,
+                )
+            finally:
+                store.delete_all(role)
+                store.DB_PATH = saved
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            src = tmp / "audit.jsonl"
+            src.write_text(
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in (
+                    {"ts": fresh, "action": "regrade", "eid": "imp-" + stamp + "-a",
+                     "role": role, "operator": "alice"},
+                    {"ts": fresh, "action": "delete_one", "eid": "imp-" + stamp + "-b",
+                     "role": role, "operator": "root"},
+                )),
+                encoding="utf-8",
+            )
+            sqlite_result = run(str(tmp / "agree.db"), src)
+            pg_result = run(PG_DSN, src)
+
+        self.assertEqual(sqlite_result, pg_result)
+        self.assertEqual(pg_result, (1, [("new", 2)], 2, (2, 12), (2, 0), (False, True)))
+
+    def test_sql_adapter_does_not_double_escape_percent_in_json(self):
+        # ? 统一换成 %s；SQL/JSON 里的 % 原样保留，不变成 %%。
+        self.assertEqual(store._sql("SELECT ? WHERE a = ?"), "SELECT %s WHERE a = %s")
+        self.assertEqual(store._sql("SELECT '100%' AS p"), "SELECT '100%' AS p")
+        self.assertNotIn("%%", store._sql("SELECT ? AS p"))
+
+        eid = "pct-check"
+        store.append_audit({
+            "action": "pct_check",
+            "eid": eid,
+            "role": self.ROLE,
+            "operator": "tester",
+            "note": "100% 完成",
+        })
+        row = next(r for r in store.audit_events(None) if r["eid"] == eid)
+        self.assertEqual(row["detail"]["note"], "100% 完成")
+        self.assertNotIn("%%", row["detail"]["note"])
+
+
+# ---------------- 并发改判：SQL 原子自增 + 乐观锁 ----------------
+
+class _OptimisticLockCase(unittest.TestCase):
+    """隔离 SQLite + 一条 version=1 的 invoice 记录。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._history_file = server.HISTORY_FILE
+        self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+        out = _invoice()
+        data = server._history_empty()
+        data["invoice"].append({
+            "id": "imp-1",
+            "role": "invoice",
+            "name": "",
+            "kind": "",
+            "chars": 0,
+            "pile": server._pile("invoice", {"ok": True, "output": out}),
+            "latency_ms": 0,
+            "output": out,
+            "text": "",
+            "created_at": "2026-01-01T00:00:00",
+            "version": 1,
+        })
+        with server._HISTORY_LOCK:
+            server._history_save_unlocked(data)
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        server.HISTORY_FILE = self._history_file
+        server.AUDIT_FILE = self._audit_file
+        self._tmp.cleanup()
+
+
+class SequentialRegradeTest(unittest.TestCase):
+    """顺序改判（当前 suite 的后端）：两次成功后 version=3，payload 是最后一次的值。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._history_file = server.HISTORY_FILE
+        self._audit_file = server.AUDIT_FILE
+        self.eid = "imp-seq-" + datetime.now().strftime("%Y%m%d%H%M%S%f")
+        # PG 套件用真 PG；SQLite 套件用临时文件，互不影响。
+        store.DB_PATH = PG_DSN if IS_PG else str(self.tmp / "decidekit.db")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+        store.upsert_record("invoice", {
+            "id": self.eid,
+            "role": "invoice",
+            "output": _invoice(),
+            "pile": "auto",
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "version": 1,
+        })
+
+    def tearDown(self):
+        try:
+            store.delete_one("invoice", self.eid)
+        finally:
+            store.DB_PATH = self._db
+            server.HISTORY_FILE = self._history_file
+            server.AUDIT_FILE = self._audit_file
+            self._tmp.cleanup()
+
+    def test_two_successive_regrades_land_on_version_3(self):
+        s1, b1 = server._regrade("invoice", self.eid, {"total": "1100"}, "alice")
+        s2, b2 = server._regrade("invoice", self.eid, {"seller": "丙公司"}, "bob")
+        self.assertEqual((s1, s2), (200, 200))
+        self.assertEqual(b1["item"]["version"], 2)
+        self.assertEqual(b2["item"]["version"], 3)
+        saved = store.get_record("invoice", self.eid)
+        self.assertEqual(saved["version"], 3)
+        self.assertEqual(saved["output"]["total"], "1100")
+        self.assertEqual(saved["output"]["seller"], "丙公司")
+
+
+class ConflictNoAuditTest(_OptimisticLockCase):
+    """冲突的改判没发生：返回 409，审计条数不增加。"""
+
+    def test_version_conflict_returns_409_and_skips_audit(self):
+        stale = store.get_record("invoice", "imp-1")
+        self.assertEqual(stale["version"], 1)
+        # 模拟别人先改成功：库里推进到 version 2，而本次调用手里还是 version 1。
+        store.upsert_record(
+            "invoice", {**stale, "version": 2, "expected_version": 1}
+        )
+        before = len(store.list_audit())
+
+        with mock.patch.object(store, "get_record", return_value=stale):
+            status, body = server._regrade(
+                "invoice", "imp-1", {"total": "1100"}, "alice"
+            )
+
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"], "版本已变，请重新加载后再改")
+        self.assertEqual(body["expected"], 1)
+        self.assertEqual(body["actual"], 2)
+        self.assertEqual(len(store.list_audit()), before)
+
+        saved = store.get_record("invoice", "imp-1")
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["output"]["total"], "1060")
+
+
+class OptimisticLockSqliteTest(_OptimisticLockCase):
+    """SQLite 分支同样生效：单进程两次改判版本正确递增。"""
+
+    def test_two_regrades_increment_version_on_sqlite(self):
+        s1, b1 = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
+        s2, b2 = server._regrade("invoice", "imp-1", {"seller": "丙公司"}, "bob")
+        self.assertEqual((s1, s2), (200, 200))
+        self.assertEqual(b1["item"]["version"], 2)
+        self.assertEqual(b2["item"]["version"], 3)
+        saved = store.get_record("invoice", "imp-1")
+        self.assertEqual(saved["version"], 3)
+        self.assertEqual(saved["output"]["seller"], "丙公司")
+
+
+@unittest.skipUnless(IS_PG, "需要 DECIDEKIT_DB 指向 PostgreSQL")
+class OptimisticLockPgTest(unittest.TestCase):
+    """PG 真并发：3 进程拿同一个 expected_version 改判，恰好 1 胜 2 冲突。"""
+
+    def setUp(self):
+        self._db = store.DB_PATH
+        store.DB_PATH = PG_DSN
+        self.eid = "imp-conc-" + datetime.now().strftime("%Y%m%d%H%M%S%f")
+        store.upsert_record("invoice", {
+            "id": self.eid,
+            "role": "invoice",
+            "output": _invoice(),
+            "pile": "auto",
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "version": 1,
+        })
+        self._tmp = tempfile.TemporaryDirectory()
+        self.barrier = pathlib.Path(self._tmp.name) / "barrier"
+        self.barrier.mkdir()
+
+    def tearDown(self):
+        try:
+            store.delete_one("invoice", self.eid)
+        finally:
+            store.DB_PATH = self._db
+            self._tmp.cleanup()
+
+    def test_three_processes_same_expected_version_one_wins(self):
+        # 每个进程先读到 version=1，再用屏障卡住，确保三份 expected_version 相同。
+        code = (
+            "import json, os, time, pathlib, store, server\n"
+            "barrier = pathlib.Path(%r)\n"
+            "real = store.get_record\n"
+            "def slow_get(role, eid, conn=None):\n"
+            "    r = real(role, eid, conn)\n"
+            "    (barrier / ('ready-' + str(os.getpid()))).write_text('1')\n"
+            "    while len(list(barrier.glob('ready-*'))) < 3:\n"
+            "        time.sleep(0.01)\n"
+            "    return r\n"
+            "store.get_record = slow_get\n"
+            "status, body = server._regrade('invoice', %r, {'total': '1100'}, 'p')\n"
+            "print(json.dumps({'status': status, 'expected': body.get('expected'), "
+            "'actual': body.get('actual')}))\n"
+        ) % (str(self.barrier), self.eid)
+        env = dict(os.environ)
+        env["DECIDEKIT_DB"] = PG_DSN
+        env["PYTHONPATH"] = os.pathsep.join(
+            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
+        )
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-c", code],
+                cwd=str(pathlib.Path(__file__).resolve().parent.parent),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for _ in range(3)
+        ]
+        results = []
+        for proc in procs:
+            out, err = proc.communicate(timeout=120)
+            self.assertEqual(proc.returncode, 0, err)
+            results.append(json.loads(out.strip().splitlines()[-1]))
+
+        statuses = sorted(r["status"] for r in results)
+        print(f"\n[optimistic-lock] {results}")
+        self.assertEqual(statuses, [200, 409, 409], results)
+        for r in results:
+            if r["status"] == 409:
+                self.assertEqual(r["expected"], 1)
+                self.assertEqual(r["actual"], 2)
+
+        saved = store.get_record("invoice", self.eid)
+        print(f"[optimistic-lock] final_version={saved['version']}")
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["output"]["total"], "1100")
+
+
+# ---------------- 版本只由数据库自增：payload 不带 version ----------------
+
+class _VersionAutoIncrementMixin:
+    """共用用例：建 version=1，改判 payload 只带 expected_version，版本须自增到 2。"""
+
+    BACKEND = None  # 子类指定；None 表示临时 SQLite
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._history_file = server.HISTORY_FILE
+        self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = self.BACKEND or str(self.tmp / "decidekit.db")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+        self.eid = "imp-auto-" + datetime.now().strftime("%Y%m%d%H%M%S%f")
+        store.upsert_record("invoice", {
+            "id": self.eid,
+            "role": "invoice",
+            "output": _invoice(),
+            "pile": "auto",
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "version": 1,
+        })
+
+    def tearDown(self):
+        try:
+            store.delete_one("invoice", self.eid)
+        finally:
+            store.DB_PATH = self._db
+            server.HISTORY_FILE = self._history_file
+            server.AUDIT_FILE = self._audit_file
+            self._tmp.cleanup()
+
+    def test_version_increments_without_client_supplied_version(self):
+        status, body = server._regrade(
+            "invoice", self.eid, {"total": "1100"}, "alice"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["item"]["version"], 2)
+        saved = store.get_record("invoice", self.eid)
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["output"]["total"], "1100")
+
+
+class VersionAutoIncrementSqliteTest(
+    _VersionAutoIncrementMixin, unittest.TestCase
+):
+    """SQLite：版本自增发生在 SQL 里。"""
+
+
+@unittest.skipUnless(IS_PG, "需要 DECIDEKIT_DB 指向 PostgreSQL")
+class VersionAutoIncrementPgTest(_VersionAutoIncrementMixin, unittest.TestCase):
+    """PG：同一用例跑在真 PG 上。"""
+
+    BACKEND = PG_DSN

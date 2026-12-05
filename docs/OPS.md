@@ -79,6 +79,14 @@ curl -s http://127.0.0.1:8000/api/health
 
 注意：主库是 WAL 模式，**不要只拷 `decidekit.db`**——最新事务可能还在 `-wal` 里。必须用下面的在线备份。
 
+## 数据库：正式用 PostgreSQL，本地用 SQLite
+
+- 正式形态：PostgreSQL 16，连接串通过环境变量 `DECIDEKIT_DB=postgresql://用户:口令@主机:端口/库名` 提供；
+- 本地开发：不设该变量时回落 `demo/data/decidekit.db`（SQLite + WAL），**仅单机、不支持多主机并发写，不得用于生产**；
+- 建库命令：`CREATE DATABASE decidekit;`（测试库 `decidekit_test`）；
+- 版本并发：改判走乐观锁，`version` 由数据库自增（`records.version + 1`），条件 `WHERE records.version = <调用方读到的版本>`；冲突返回 **409**「版本已变，请重新加载后再改」，**不写审计**；
+- 已知限制：连接管理用 `threading.local()`，单进程内每线程一条连接；多 worker 部署时连接数 = 进程数 × 线程数，需要时再换连接池。
+
 ## 备份
 
 用 SQLite 在线备份 API（`sqlite3.Connection.backup()`），它会把 WAL 中尚未 checkpoint 的事务一并写入备份，且不阻塞线上读写：

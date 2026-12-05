@@ -1,7 +1,8 @@
-# 项目只用标准库 sqlite3，不引入任何数据库驱动。
+# SQLite 用标准库；PG 后端可选安装 psycopg。
 # DECIDEKIT_* 环境变量清单见 README。
 fastapi==0.133.1
 uvicorn==0.41.0
 pydantic==2.13.4
 # FastAPI 的 Form/File 上传依赖（server.py 的 /api/run 用了 Form），漏了它 import server 就崩
 python-multipart==0.0.32
+psycopg[binary]==3.3.9

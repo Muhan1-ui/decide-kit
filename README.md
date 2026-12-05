@@ -60,6 +60,7 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 - 安装依赖：`python -m pip install -r requirements.txt`；若用 uv 建的虚拟环境没有 pip，改用 `uv pip install --python ./.venv/Scripts/python.exe -r requirements.txt`。
 - 环境变量：`DECIDEKIT_*`（`AUTH` / `RETENTION_DAYS` / `DB` / `RATE_DB`）。
+- 正式部署用 PostgreSQL：设置 `DECIDEKIT_DB=postgresql://…`；不设则用本地 SQLite（仅开发）。
 - 数据默认落在 `demo/data/decidekit.db`（SQLite WAL），首次启动会把老的 `import-history.json` 自动迁移。
 
 ## 本仓库未包含

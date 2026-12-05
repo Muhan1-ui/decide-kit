@@ -17,3 +17,6 @@ demo/data/tokens.json
 demo/data/*.db*
 
 demo/data/logs/
+
+.pgdata/
+.venv-pg/
