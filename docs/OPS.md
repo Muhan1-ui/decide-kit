@@ -197,3 +197,12 @@ python scripts/drill_backup_restore.py
 | 2026-12-04 | 32.0KB | 5 | 5.5ms | 7.9ms | 记录 5/5、审计 1/1 一致 |
 
 校验明细：备份文件 32.0KB；备份 5.5ms；以备份为新库打开并查询 7.9ms；记录 5 条、审计 1 条，抽查 `drill-3` 的 `no=INV-003`、`total=300`、`role=invoice` 全部一致。
+
+## 如何现场演示
+
+```bash
+python scripts/demo_check.py          # 自起临时实例，跑 7 项安全边界后自动清理
+python scripts/demo_check.py --base-url http://127.0.0.1:8021   # 对已有实例跑
+```
+
+脚本只用标准库与真实 HTTP 请求，不调模型；发现失败退出码 1，全通过为 0。临时库、限流库、日志与令牌都在临时目录，结束后 `demo/data/` 保持原样；排查时加 `--keep` 保留现场。

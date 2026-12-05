@@ -79,6 +79,7 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 ## 交付文档
 
+- 服务等级与验收标准：docs/SLA.md
 - 运维手册（部署/备份/恢复/升级回滚）：docs/OPS.md
 - 管理员手册（令牌/权限/留存/脱敏/审计）：docs/ADMIN.md
 - 许可：MIT（见 LICENSE）
