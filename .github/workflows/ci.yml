@@ -1,4 +1,5 @@
-# 测试全部离线：不跑模型、不连网关，CI 不需要任何密钥或本地服务。
+# 测试全部离线：不跑模型、不连网关，CI 不需要任何密钥。
+# test-postgres 用 service container 起一个临时 PG，验证 PG 分支。
 name: CI
 
 on:
@@ -6,7 +7,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  test-sqlite:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +22,37 @@ jobs:
           set -o pipefail
           python -m unittest discover -s tests_unit -t . 2>&1 | tee /tmp/ut.log
           if grep -qE '^(FAIL|ERROR):' /tmp/ut.log; then echo "检测到 FAIL/ERROR 行"; exit 1; fi
+
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # 该口令仅用于 CI 里一次性的 postgres 容器，不是任何环境的真实凭据
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: decidekit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DECIDEKIT_DB: postgresql://postgres:postgres@127.0.0.1:5432/decidekit_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - name: 拒绝静默失败（PG 分支必须 0 跳过）
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests_unit -t . 2>&1 | tee /tmp/ut.log
+          if grep -qE '^(FAIL|ERROR):' /tmp/ut.log; then echo "检测到 FAIL/ERROR 行"; exit 1; fi
+          grep -E '^(OK|FAILED)' /tmp/ut.log
+          if grep -q 'skipped' /tmp/ut.log; then echo "PG 上不应有用例被跳过"; exit 1; fi
