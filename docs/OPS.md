@@ -44,6 +44,30 @@ export DECIDEKIT_REDACT=on
 python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
 ```
 
+## 静态加密（数据落盘）
+
+本系统只支持**卷级加密**：Windows 用 BitLocker，Linux 用 LUKS。不做应用层加密，也不对单个字段或文件加密。加密由操作系统在卷这一层完成，应用只检测、不参与密钥管理。
+
+启用启动门禁：
+
+```bash
+export DECIDEKIT_REQUIRE_ENCRYPTED_VOLUME=1     # 1=启用门禁，其它值/不设为关闭
+export DECIDEKIT_ENCRYPTED_VOLUME_ACK=1         # 1=运维已人工确认，显式承担风险
+python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
+```
+
+门禁在进程启动时检查数据目录所在的卷（默认 `demo/data`）：
+
+| 检测结果 | 含义 | 门禁启用时的处置 |
+|---|---|---|
+| `encrypted` | 卷已加密（BitLocker `FullyEncrypted`/`EncryptionInProgress`，或 LUKS `dm uuid=CRYPT-*`） | 正常启动 |
+| `plain` | 确认卷未加密 | **拒绝启动**（退出码 2），提示改用加密卷或设置 ACK |
+| `unknown` | 检测不到（常见：非管理员下 `Get-BitLockerVolume` 抛 COMException；容器 overlay 等无法识别的挂载） | **同样拒绝启动**（退出码 2），措辞是「无法确认」而非「未加密」，同样提示 ACK 出口 |
+
+`DECIDEKIT_ENCRYPTED_VOLUME_ACK=1` 的含义是：运维人员已经人工核查并**显式承担**未加密/无法确认的风险。它只会让进程继续启动，并在日志里打一条 `WARNING`；`GET /api/health` 的 `volumeEncryption` 会如实返回 `required=true`、实际 `status`（`plain` 或 `unknown`，绝不伪造成 `encrypted`）和 `acked=true`。未启用门禁时 `required=false`，且不做检测，`status` 为 `unknown`、`detail` 说明「未检测」。
+
+**能力边界**：卷级加密防的是物理介质丢失、磁盘被拆走或离线拷贝；它**不防**已经获得系统权限的进程、被攻陷的运维账号或在线运行时的数据读取。客户若要求「运维也看不到数据」，需要字段级加密 + 密钥托管（KMS/HSM），属另一量级的改造，当前未实现。
+
 ## 健康检查
 
 `GET /api/health` 不需要令牌：

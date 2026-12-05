@@ -2162,3 +2162,111 @@ class VersionAutoIncrementPgTest(_VersionAutoIncrementMixin, unittest.TestCase):
     """PG：同一用例跑在真 PG 上。"""
 
     BACKEND = PG_DSN
+
+
+# ---------------- 加密卷启动门禁 ----------------
+
+class VolumeEncryptionGateTest(unittest.TestCase):
+    """全部注入假检测函数，不依赖本机真实 BitLocker/LUKS 状态。"""
+
+    def _fake(self, status, calls):
+        def check(path):
+            calls.append(path)
+            return {"status": status, "method": "fake", "detail": f"fake-{status}"}
+        return check
+
+    def _run_gate(self, status, required=True, ack=False):
+        calls = []
+        env = {}
+        if required:
+            env["DECIDEKIT_REQUIRE_ENCRYPTED_VOLUME"] = "1"
+        if ack:
+            env["DECIDEKIT_ENCRYPTED_VOLUME_ACK"] = "1"
+        outcome = server._volume_gate(self._fake(status, calls), env)
+        return outcome, calls
+
+    def _assert_exit_two(self, status):
+        calls = []
+        buf = io.StringIO()
+        with mock.patch.object(sys, "stderr", buf):
+            with self.assertRaises(SystemExit) as cm:
+                server._volume_gate(
+                    self._fake(status, calls),
+                    {"DECIDEKIT_REQUIRE_ENCRYPTED_VOLUME": "1"},
+                )
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(len(calls), 1)
+        return buf.getvalue()
+
+    def test_encrypted_required_starts(self):
+        outcome, calls = self._run_gate("encrypted")
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(outcome["required"])
+        self.assertEqual(outcome["status"], "encrypted")
+        self.assertFalse(outcome["acked"])
+
+    def test_plain_required_without_ack_refuses(self):
+        err = self._assert_exit_two("plain")
+        self.assertIn("拒绝启动：数据目录未加密", err)
+        self.assertIn("DECIDEKIT_ENCRYPTED_VOLUME_ACK=1", err)
+
+    def test_unknown_required_without_ack_refuses_as_unknown(self):
+        err = self._assert_exit_two("unknown")
+        self.assertIn("无法确认数据目录是否加密", err)
+        self.assertNotIn("未加密", err)
+        self.assertIn("DECIDEKIT_ENCRYPTED_VOLUME_ACK=1", err)
+
+    def test_plain_with_ack_starts_and_health_marks_acked(self):
+        outcome, calls = self._run_gate("plain", ack=True)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(outcome["acked"])
+        original = server.VOLUME_ENCRYPTION
+        self.addCleanup(setattr, server, "VOLUME_ENCRYPTION", original)
+        server.VOLUME_ENCRYPTION = outcome
+        volume = server.health()["volumeEncryption"]
+        self.assertEqual(volume["status"], "plain")
+        self.assertTrue(volume["required"])
+        self.assertTrue(volume["acked"])
+
+    def test_gate_disabled_does_not_detect(self):
+        outcome, calls = self._run_gate("plain", required=False)
+        self.assertEqual(calls, [])
+        self.assertFalse(outcome["required"])
+        self.assertEqual(outcome["status"], "unknown")
+        self.assertFalse(outcome["acked"])
+
+    def test_real_check_never_raises_and_is_tri_state(self):
+        result = server.volenc.check("demo/data")
+        self.assertIn(result["status"], {"encrypted", "plain", "unknown"})
+        self.assertEqual(set(result), {"status", "method", "detail"})
+
+
+class BitLockerDetailTest(unittest.TestCase):
+    """真实 PowerShell 拒绝访问输出 → 一句人话，不带堆栈。"""
+
+    RAW = (
+        "Get-CimInstance : 拒绝访问 所在位置\n"
+        "C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules\BitLocker\BitLocker.psm1:144 字符: 13\n"
+        "+ Get-CimInstance ... CategoryInfo : PermissionDenied ...\n"
+        "    + FullyQualifiedErrorId : CimException\n"
+    )
+
+    def _run_windows(self):
+        proc = types.SimpleNamespace(returncode=1, stdout=b"", stderr=self.RAW.encode("utf-8"))
+        with mock.patch.object(server.volenc.os.path, "splitdrive", return_value=("C:", "\data")), \
+             mock.patch.object(server.volenc.subprocess, "run", return_value=proc):
+            return server.volenc._windows("C:\data")
+
+    def test_permission_denied_gives_admin_hint(self):
+        result = self._run_windows()
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(
+            result["detail"],
+            "需要管理员权限核查 BitLocker（Get-BitLockerVolume 需提权运行）",
+        )
+
+    def test_detail_has_no_powershell_noise(self):
+        detail = self._run_windows()["detail"]
+        self.assertNotIn("CategoryInfo", detail)
+        self.assertNotIn(".psm1", detail)
+        self.assertNotIn("\n", detail)

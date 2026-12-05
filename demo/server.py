@@ -37,6 +37,7 @@ import ingest  # noqa: E402
 import metrics  # noqa: E402
 import redact  # noqa: E402
 import store  # noqa: E402
+import volenc  # noqa: E402
 from breaker import Breaker  # noqa: E402
 
 from ticket_a import chat as ticket_chat  # noqa: E402
@@ -105,6 +106,56 @@ def _log_event(event: dict) -> None:
         _LOG.info(json.dumps(line, ensure_ascii=False, separators=(",", ":")))
     except Exception:  # noqa: BLE001
         pass
+
+
+# ---------------- 启动门禁：数据目录必须位于加密卷 ----------------
+DATA_DIR = ROOT / "demo" / "data"
+
+
+def _volume_gate(check=volenc.check, environ=None) -> dict:
+    """判定数据目录所在卷是否加密；要求门禁且无 ACK 时拒绝启动。
+
+    未启用门禁时不调用检测：status=unknown 表示「没查」，不假装 encrypted。
+    """
+    env = os.environ if environ is None else environ
+    required = (env.get("DECIDEKIT_REQUIRE_ENCRYPTED_VOLUME") or "").strip() == "1"
+    if not required:
+        return {
+            "required": False,
+            "status": "unknown",
+            "acked": False,
+            "detail": "门禁未启用，未检测卷加密状态",
+        }
+    res = check(str(DATA_DIR))
+    status = res.get("status")
+    if status not in ("encrypted", "plain", "unknown"):
+        status = "unknown"
+    detail = str(res.get("detail") or "")
+    if status == "encrypted":
+        return {"required": True, "status": status, "acked": False, "detail": detail}
+    if (env.get("DECIDEKIT_ENCRYPTED_VOLUME_ACK") or "").strip() == "1":
+        try:
+            _LOG.warning(json.dumps({
+                "ts": datetime.now().isoformat(timespec="milliseconds"),
+                "event": "volume_gate",
+                "level": "WARNING",
+                "status": status,
+                "acked": True,
+                "detail": detail,
+            }, ensure_ascii=False, separators=(",", ":")))
+        except Exception:  # noqa: BLE001
+            pass
+        return {"required": True, "status": status, "acked": True, "detail": detail}
+    reason = "数据目录未加密" if status == "plain" else "无法确认数据目录是否加密"
+    print(
+        f"拒绝启动：{reason}（{detail}）。请把数据目录放到 BitLocker/LUKS 加密卷上，"
+        "或设置 DECIDEKIT_ENCRYPTED_VOLUME_ACK=1 显式承担风险。",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
+
+VOLUME_ENCRYPTION = _volume_gate()
 
 
 @app.middleware("http")
@@ -920,6 +971,7 @@ def health():
         "usage": "on",
         "metrics": "on",
         "circuit": {role: b.snapshot() for role, b in _BREAKERS.items()},
+        "volumeEncryption": VOLUME_ENCRYPTION,
     }
 
 
