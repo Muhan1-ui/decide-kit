@@ -19,7 +19,7 @@
 需求：验收以 tests/*.yaml 的 `- type:` 行数为准，共 2,259 条（contract 100、invoice 550、kb 342、meeting 234、resume 327、sheet 197、ticket 156、weekly 353）。
 依据：
 - 2,259 条按 tests/*.yaml 的 type 行数逐行统计。
-- README 与项目总览里的 1,859 为早期口径，两者相差 400，以代码为准，文档待改（docs/README.md:7、docs/项目总览.md:9）。
+- README 与项目总览里的 1,859 为早期口径，两者相差 400，以代码为准，该口径差异已在根 README、docs/README.md、docs/项目总览.md 三处统一，1859 仅作为 javascript 类型子项的构成说明保留。
 不该发生的情况：用 1,859 去反推通过率或断言覆盖率。
 
 ### REQ-003（不支持）拒绝 PDF、图片、多页扫描件与手写体

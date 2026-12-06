@@ -88,11 +88,11 @@ export TOKEN=<admin 令牌>
 
 # 最近 50 条审计：谁、在什么时候、改了什么
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "http://127.0.0.1:8000/api/audit?limit=50"
+  "http://127.0.0.1:8317/api/audit?limit=50"
 
 # 最近 7 天调用量与成本
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "http://127.0.0.1:8000/api/usage?days=7"
+  "http://127.0.0.1:8317/api/usage?days=7"
 ```
 
 - `/api/audit`：`limit` 默认 50、上限 500；返回 `items`（含 `seq/ts/action/eid/role/operator/detail`）、`count`、`total`。

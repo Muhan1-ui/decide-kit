@@ -12,9 +12,11 @@
 cd /path/to/decide-kit
 python -m pip install -r requirements.txt
 
-# 启动：监听 127.0.0.1:8000（本机演示默认）
-python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
+# 启动：监听 127.0.0.1:8317（本机演示默认）
+python -m uvicorn demo.server:app --host 127.0.0.1 --port 8317
 ```
+
+端口可用 `DECIDEKIT_PORT` 覆盖，默认 8317（8000 常被其它服务占用）。
 
 生产建议：
 
@@ -86,7 +88,7 @@ python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
 `GET /api/health` 不需要令牌：
 
 ```bash
-curl -s http://127.0.0.1:8000/api/health
+curl -s http://127.0.0.1:8317/api/health
 ```
 
 | 字段 | 含义 |
@@ -167,9 +169,9 @@ PY
 5. 用 admin 令牌校验条数：
    ```bash
    export TOKEN=<admin 令牌>
-   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/audit?limit=1
-   curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/usage?days=90"
-   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/history/all
+   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8317/api/audit?limit=1
+   curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8317/api/usage?days=90"
+   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8317/api/history/all
    ```
    对比 `audit` 的 `total`、`usage` 的 `calls`、历史记录条数与备份前记录一致，再放流量。
 

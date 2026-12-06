@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$Port = if ($env:DECIDEKIT_PORT) { [int]$env:DECIDEKIT_PORT } else { 8317 }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -24,20 +25,21 @@ if (Test-Port 3425) {
     Write-Host '[warn] model gateway 127.0.0.1:3425 not reachable -> page falls back to REPLAY mode.' -ForegroundColor Yellow
 }
 
-if (Test-Port 8000) {
-    Write-Host '[info] 127.0.0.1:8000 is already serving; opening browser only.'
-    Start-Process 'http://127.0.0.1:8000/'
+if (Test-Port $Port) {
+    Write-Host "[info] 127.0.0.1:$Port is already serving; opening browser only."
+    Start-Process "http://127.0.0.1:$Port/"
     exit 0
 }
 
 $openJob = Start-Job -ScriptBlock {
+    param($p)
     Start-Sleep -Seconds 2
-    Start-Process 'http://127.0.0.1:8000/'
-}
+    Start-Process "http://127.0.0.1:$p/"
+} -ArgumentList $Port
 
-Write-Host '[info] starting uvicorn on 127.0.0.1:8000 (Ctrl+C to stop) ...'
+Write-Host "[info] starting uvicorn on 127.0.0.1:$Port (Ctrl+C to stop) ..."
 try {
-    python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
+    python -m uvicorn demo.server:app --host 127.0.0.1 --port $Port
 } finally {
     Stop-Job $openJob -ErrorAction SilentlyContinue
     Remove-Job $openJob -Force -ErrorAction SilentlyContinue

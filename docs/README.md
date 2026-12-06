@@ -148,11 +148,11 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 面向面试的演示页：`demo/index.html`（单文件，内联 CSS/JS，无外部资源）与 `demo/server.py`（FastAPI，复用 `routes/*.py` 的 `chat()`）。
 
-- 双击 `启动演示.bat`：检查 3425 网关 → 在 8000 端口起 uvicorn → 打开浏览器。
+- 双击 `启动演示.bat`：检查 3425 网关 → 在 8317 端口起 uvicorn（可用 `DECIDEKIT_PORT` 覆盖）→ 打开浏览器。
 - 直接双击 `demo/index.html` 也能看：页面会静默切到回放模式，使用 `demo/seed/*.json` 中预录的 report 原始输出。
 - 页面只放三个已验证场景：工单分类（100%，150/150）、简历初筛（decision 299/300）、发票字段抽取（断言级 98.7%，invoice-raw 三轮均值）。每条回放数据的 `source` 字段标注 report 文件与轮次。
 - 实时与回放的区分：卡片右下角 mode 标识（绿点「实时」/ 黄点「回放（已预录实测输出）」）；回放时卡片顶部有黄条，不把预录结果说成本次调用。
-- 页面启动时请求 `http://127.0.0.1:8000/api/health`（1200ms 超时），失败则静默回放；`server.py` 的 CORS 仅用于本地演示。
+- 页面启动时请求同源 `/api/health`（1200ms 超时），失败则静默回放；`server.py` 的 CORS 仅用于本地演示。
 
 | 方法 | 路径 | 请求体 |
 | --- | --- | --- |
