@@ -20,3 +20,5 @@ demo/data/logs/
 
 .pgdata/
 .venv-pg/
+
+demo/data/uploads/

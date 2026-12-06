@@ -21,6 +21,8 @@
 - 送模前脱敏身份证/手机号/邮箱/账号/纳税人识别号/姓名，不留原文。
 - 审计单源（`audit` 表），可经 `scripts/export_audit.py`/`/api/audit` 导出，不可改。
 - 仅卷级加密（BitLocker/LUKS）+ 启动门禁，不防系统权限。
+- 原始文件按需落盘到 `demo/data/uploads/`（内容寻址去重），用于复核凭证；`GET /api/doc` 每次成功读取写 `doc_view` 审计。
+- 备份必须同时覆盖 `demo/data/uploads/`，否则恢复后原件缺失。
 ## 备份与恢复
 - `scripts/drill_backup_restore.py` 实测（32KB、5 条、1 条）：备份≤7.6ms、恢复≤10.2ms，记录 5/5、审计 1/1 一致。
 - 备份落加密卷，用 `sqlite3.Connection.backup()`/`pg_dump`；禁拷 WAL 态主库。

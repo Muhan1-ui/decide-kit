@@ -806,6 +806,58 @@
   const delHistBtn = s => s.type === 'import'
     ? '<div class="dw-actions"><button class="btn danger" data-delhist="' + esc(s.id) + '">从历史删除</button></div>'
     : '';
+  /* 原件区：图片直接显示、PDF 内嵌、其它给下载。走 blob 以同时兼容开启鉴权时的 Bearer 令牌 */
+  const fmtBytes = n => {
+    n = Number(n || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  };
+  let _docObjUrl = null;
+  function docBlock(s, role){
+    if (!s.doc_sha){
+      return '<div class="docbox"><div class="sec-t">原件</div><div class="muted tiny">' +
+        (s.type === 'import' ? '该记录导入于功能上线前，未保存原件' : '回放数据不携带原件') +
+        '</div></div>';
+    }
+    return '<div class="docbox"><div class="sec-t">原件</div><div class="muted tiny">加载中…</div></div>';
+  }
+  async function mountDoc(host, s, role){
+    if (!host || !s || !s.doc_sha) return;
+    const note = () => host.querySelector('.muted');
+    try {
+      const res = await dkFetch(API + '/api/doc/' + encodeURIComponent(role) + '/' + encodeURIComponent(s.id));
+      if (!res.ok){
+        const j = await res.json().catch(() => null);
+        const el = note();
+        if (el) el.textContent = (j && j.error) ? String(j.error) : ('原件读取失败（HTTP ' + res.status + '）');
+        return;
+      }
+      const blob = await res.blob();
+      const mime = s.doc_mime || blob.type || '';
+      if (_docObjUrl){ URL.revokeObjectURL(_docObjUrl); _docObjUrl = null; }
+      _docObjUrl = URL.createObjectURL(blob);
+      const url = _docObjUrl;
+      const name = s.doc_name || '原件';
+      let view;
+      if (/^image\//.test(mime)){
+        view = '<a href="' + url + '" target="_blank" rel="noopener" title="点击放大">' +
+          '<img src="' + url + '" alt="' + esc(name) + '" style="max-width:100%;max-height:420px;border-radius:6px;display:block"></a>';
+      } else if (mime === 'application/pdf'){
+        view = '<embed type="application/pdf" src="' + url + '" style="width:100%;height:420px;border:1px solid var(--line);border-radius:6px">';
+      } else {
+        view = '<div class="muted tiny">浏览器不能直接渲染该格式</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">' +
+          '<span class="mono tiny">' + esc(name) + '</span>' +
+          '<span class="muted tiny">' + fmtBytes(s.doc_bytes) + '</span>' +
+          '<a class="btn" href="' + url + '" download="' + esc(name) + '">下载原件</a></div>';
+      }
+      host.innerHTML = '<div class="sec-t">原件</div>' + view;
+    } catch (err){
+      const el = note();
+      if (el) el.textContent = '原件读取失败：' + short((err && err.message) || err, 60);
+    }
+  }
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-close]');
     if (c) closeDrawers();
@@ -995,7 +1047,7 @@
         ? '<div class="conflict"><b>模型标了冲突</b>　' + esc(o.conflict_note || '未给出说明') + '</div>'
         : '<div class="conflict clean"><b>模型未标冲突</b>　字段间未发现互相矛盾的取值。</div>');
 
-    const body = conflictBox +
+    const body = conflictBox + docBlock(s, 'invoice') +
       '<div class="gtline">' +
         '<span class="tag">类型 ' + esc(s.type) + '</span>' +
         '<span class="tag ' + (s.pile === 'green' ? 't-high' : 't-mid') + '">' + (s.pile === 'green' ? '绿堆' : '黄堆') + '</span>' +
@@ -1018,6 +1070,7 @@
 
     $('#invWorkspace').innerHTML = drawerShell('发票 ' + esc(s.id), '来源 ' + esc(s.type || '—') + ' · 抽屉内可直接改字段', body, foot);
     openDrawer('#invDrawer');
+    mountDoc($('#invWorkspace .docbox'), s, 'invoice');
     renderInvoice();
   }
   async function finishInvoice(kind, btn){
@@ -1168,7 +1221,7 @@
     rs.openId = id;
     const o = s.output || {};
     const d = rsDecision(s);
-    const body =
+    const body = docBlock(s, 'resume') +
       '<div class="gtline"><span class="pill ' + decisionCls(d) + '">' + esc(d) + '</span>' +
         '<span class="tag">分数 ' + (o.score == null ? '—' : o.score) + '</span>' +
         '<span class="tag">类型 ' + esc(s.type || '—') + '</span>' +
@@ -1191,6 +1244,7 @@
       (replay ? '<span class="muted tiny" style="flex-basis:100%">回放数据不入库：改动只存在本页内存，刷新即恢复原判</span>' : '');
     $('#candDetail').innerHTML = drawerShell(esc(nameOf(s)), esc(s.id) + ' · 点按钮改判，表格同步更新', body, foot);
     openDrawer('#rsDrawer');
+    mountDoc($('#candDetail .docbox'), s, 'resume');
     renderResume();
   }
   $('#candBody').addEventListener('click', e => {
@@ -1297,7 +1351,7 @@
     const conf = Number(o.confidence || 0);
     const replay = s.type !== 'import';
     const replayAttr = replay ? ' disabled title="回放数据（跑批结果），不入库；请先导入文件再改判"' : '';
-    const body =
+    const body = docBlock(s, 'ticket') +
       '<div class="kv">' +
         '<span class="k">工单编号</span><span class="mono">' + esc(s.type === 'import' ? (s.label || s.id) : s.id) + '</span>' +
         '<span class="k">模型类别</span><span>' + esc(o.category || '—') + ' <span class="tag">置信度 ' + conf.toFixed(2) + '</span></span>' +
@@ -1315,6 +1369,7 @@
       (replay ? '<span class="muted tiny" style="flex-basis:100%">回放数据不入库：改动只存在本页内存，刷新即恢复原判</span>' : '');
     $('#tkDrawerHost').innerHTML = drawerShell(esc('工单 ' + (s.type === 'import' ? (s.label || s.id) : s.id)),'点类别即改判，卡片会落到新列并标「已改判」', body, foot);
     openDrawer('#drawer');
+    mountDoc($('#tkDrawerHost .docbox'), s, 'ticket');
     renderTicket();
   }
   $('#kanban').addEventListener('click', e => {
@@ -1601,6 +1656,8 @@
               pile: pile, conflicts: Array.isArray(r.conflicts) ? r.conflicts : [],
               latency: r.latency_ms || 0, assertPass: r.pile === 'auto', failures: [],
               sheetsTotal: (r.meta && r.meta.sheets_total) || 0,
+              doc_sha: r.doc_sha || '', doc_name: r.doc_name || '',
+              doc_mime: r.doc_mime || '', doc_bytes: r.doc_bytes || 0,
               gt: {}, rawOutput: r.raw || '', output: r.output || {}, input: r.text || '', label: r.name
             });
             it.status = r.pile === 'auto' ? '自动放行' : (r.pile === 'review' ? '需人工' : '失败：' + short(String(r.error || '处理未通过'), 40));
@@ -1682,6 +1739,8 @@
         id: it.id, type: 'import', pile: PILE_MAP[it.pile] || 'yellow',
         conflicts: Array.isArray(it.conflicts) ? it.conflicts : [],
         latency: it.latency_ms || 0, assertPass: it.pile === 'auto', failures: [],
+        doc_sha: it.doc_sha || '', doc_name: it.doc_name || '',
+        doc_mime: it.doc_mime || '', doc_bytes: it.doc_bytes || 0,
         gt: {}, rawOutput: JSON.stringify(it.output || {}), output: it.output || {},
         confirmed_at: it.confirmed_at, confirmed_by: it.confirmed_by,
         input: it.text || '', label: it.name, createdAt: it.created_at

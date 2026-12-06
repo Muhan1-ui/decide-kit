@@ -2365,3 +2365,194 @@ class HistoryRedactionTest(unittest.TestCase):
         self.assertNotIn("13900001111", stored)
         self.assertNotIn("李四", stored)
         self.assertIn("[姓名]", stored)
+
+
+class RegradeVersionReadbackTest(unittest.TestCase):
+    """追加：改判响应的 version 必须等于库里的列值，GET 读到的也必须是同一个值。"""
+
+    setUp = RegradeTest.setUp
+    tearDown = RegradeTest.tearDown
+
+    def _db_version(self):
+        return store.get_record("invoice", "imp-1")["version"]
+
+    def _listed_version(self):
+        row = next(r for r in store.list_records("invoice") if r["id"] == "imp-1")
+        return row["version"]
+
+    def _get_version(self):
+        # GET /api/history/{role} 的数据源就是 list_records。
+        row = next(
+            r for r in server._history_load_unlocked()["invoice"]
+            if r["id"] == "imp-1"
+        )
+        return row["version"]
+
+    def test_regrade_response_version_equals_db(self):
+        status, body = server._regrade(
+            "invoice", "imp-1", {"total": "1100"}, "alice"
+        )
+        self.assertEqual(status, 200)
+        response_version = body["item"]["version"]
+        self.assertEqual(response_version, self._get_version())
+        self.assertEqual(response_version, self._listed_version())
+        self.assertEqual(response_version, self._db_version())
+
+    def test_two_regrades_version_monotonic_by_one(self):
+        _, first = server._regrade("invoice", "imp-1", {"total": "1100"}, "alice")
+        v1 = first["item"]["version"]
+        self.assertEqual(v1, self._db_version())
+        self.assertEqual(v1, self._get_version())
+
+        _, second = server._regrade("invoice", "imp-1", {"seller": "丙公司"}, "alice")
+        v2 = second["item"]["version"]
+        self.assertEqual(v2, v1 + 1)
+        self.assertEqual(v2, self._db_version())
+        self.assertEqual(v2, self._get_version())
+        self.assertEqual(v2, self._listed_version())
+
+
+class RegradePayloadTest(unittest.TestCase):
+    """追加：改判后 payload 里不应再有 version 键，列值为唯一版本来源。"""
+
+    setUp = RegradeTest.setUp
+    tearDown = RegradeTest.tearDown
+
+    def test_regrade_payload_has_no_version_key(self):
+        import sqlite3
+
+        status, body = server._regrade(
+            "invoice", "imp-1", {"total": "1100"}, "alice"
+        )
+        self.assertEqual(status, 200)
+        conn = sqlite3.connect(store.DB_PATH)
+        try:
+            payload, column_version = conn.execute(
+                "SELECT payload, version FROM records WHERE role=? AND id=?",
+                ("invoice", "imp-1"),
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertNotIn("version", json.loads(payload))
+        self.assertEqual(column_version, body["item"]["version"])
+
+
+class DocOriginalTest(unittest.TestCase):
+    """复核原件：真实落盘 + 真实 HTTP 读回 + 删除联动（模型调用除外，不联网）。"""
+
+    def setUp(self):
+        from fastapi.testclient import TestClient
+
+        self._TestClient = TestClient
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._saved = {
+            "db": store.DB_PATH,
+            "upload": server.UPLOAD_DIR,
+            "rate": server.RATE_DB,
+            "history": server.HISTORY_FILE,
+            "audit": server.AUDIT_FILE,
+            "auth": server.AUTH_ENABLED,
+        }
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.UPLOAD_DIR = self.tmp / "uploads"
+        server.RATE_DB = self.tmp / "rate.db"
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+        server.AUTH_ENABLED = False
+
+    def tearDown(self):
+        store.DB_PATH = self._saved["db"]
+        server.UPLOAD_DIR = self._saved["upload"]
+        server.RATE_DB = self._saved["rate"]
+        server.HISTORY_FILE = self._saved["history"]
+        server.AUDIT_FILE = self._saved["audit"]
+        server.AUTH_ENABLED = self._saved["auth"]
+        self._tmp.cleanup()
+
+    @staticmethod
+    def _req():
+        return types.SimpleNamespace(headers={})
+
+    def _import(self, name, data):
+        with mock.patch.object(
+            server,
+            "handle_invoice",
+            return_value={"ok": True, "output": _invoice(), "raw": "", "latency_ms": 1},
+        ):
+            status, body = server._ingest_and_run("invoice", name, data)
+        self.assertEqual(status, 200, body)
+        return body["id"], body, data
+
+    def _files(self, sha):
+        return sorted(server.UPLOAD_DIR.glob(sha + ".*"))
+
+    def _get(self, role, eid):
+        with self._TestClient(server.app) as client:
+            return client.get(f"/api/doc/{role}/{eid}")
+
+    def test_upload_saves_original_under_sha(self):
+        data = "发票号 INV-1，金额 1060 元。".encode("utf-8")
+        _, body, data = self._import("invoice.txt", data)
+        files = self._files(body["doc_sha"])
+        self.assertEqual(len(files), 1)
+        self.assertTrue(files[0].name.startswith(body["doc_sha"]))
+        self.assertEqual(files[0].read_bytes(), data)
+
+    def test_upload_dedupes_same_content(self):
+        data = "同一份原件，重复导入。".encode("utf-8")
+        _, first, _ = self._import("invoice.txt", data)
+        _, second, _ = self._import("invoice.txt", data)
+        self.assertEqual(first["doc_sha"], second["doc_sha"])
+        self.assertEqual(len(self._files(first["doc_sha"])), 1)
+
+    def test_doc_endpoint_returns_bytes(self):
+        import hashlib
+
+        data = "原件字节应与下载内容完全一致。\n".encode("utf-8") * 10
+        eid, body, data = self._import("invoice.md", data)
+        resp = self._get("invoice", eid)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.content, data)
+        self.assertEqual(
+            hashlib.md5(resp.content).hexdigest(), hashlib.md5(data).hexdigest()
+        )
+
+    def test_doc_endpoint_404_when_missing(self):
+        store.upsert_record("invoice", {
+            "id": "imp-missing",
+            "role": "invoice",
+            "name": "",
+            "kind": "",
+            "chars": 0,
+            "pile": "",
+            "latency_ms": 0,
+            "output": {},
+            "text": "",
+            "doc_sha": "0123456789abcdef",
+            "doc_name": "gone.png",
+            "doc_mime": "image/png",
+            "doc_bytes": 1,
+            "created_at": "2026-01-01T00:00:00",
+        })
+        resp = self._get("invoice", "imp-missing")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_doc_view_writes_audit(self):
+        eid, _, _ = self._import("invoice.txt", b"read me")
+        self.assertEqual(self._get("invoice", eid).status_code, 200)
+        views = [
+            e for e in store.list_audit() if e.get("action") == "doc_view"
+        ]
+        self.assertEqual(len(views), 1)
+        self.assertEqual(views[0]["eid"], eid)
+        self.assertEqual(views[0]["operator"], "demo-user")
+
+    def test_delete_removes_original(self):
+        eid, body, _ = self._import("invoice.txt", b"delete me")
+        path = self._files(body["doc_sha"])[0]
+        self.assertTrue(path.exists())
+        resp = server.api_history_delete_one("invoice", eid, self._req())
+        self.assertTrue(resp["ok"])
+        self.assertFalse(path.exists())
+        self.assertIsNone(store.get_record("invoice", eid))

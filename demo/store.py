@@ -243,14 +243,18 @@ def list_records(role: str | None = None, conn=None) -> list[dict]:
     with _conn(conn) as c:
         if role is None:
             rows = c.execute(
-                _sql(f"SELECT payload FROM records ORDER BY {order}")
+                _sql(f"SELECT payload, version FROM records ORDER BY {order}")
             ).fetchall()
         else:
             rows = c.execute(
-                _sql(f"SELECT payload FROM records WHERE role = ? ORDER BY {order}"),
+                _sql(
+                    f"SELECT payload, version FROM records "
+                    f"WHERE role = ? ORDER BY {order}"
+                ),
                 (role,),
             ).fetchall()
-    return [json.loads(r[0]) for r in rows]
+    # 版本以列为准：payload 里不再持久化，读时合并，避免旧 payload 拖后版本。
+    return [{**json.loads(r[0]), "version": r[1]} for r in rows]
 
 
 def get_record(role: str, eid: str, conn=None) -> dict | None:

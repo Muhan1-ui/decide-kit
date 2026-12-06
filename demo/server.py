@@ -11,9 +11,11 @@
 请求姿势、模型名、temperature、超时与重试都与跑批时一致。
 """
 import copy
+import hashlib
 import json
 import logging
 import math
+import mimetypes
 import os
 import re
 import sqlite3
@@ -262,6 +264,16 @@ RATE_WINDOW = 60
 
 MAX_UPLOAD = 5 * 1024 * 1024   # 单文件上限，与文档承诺一致
 
+# 复核用原件：按内容寻址落盘，目录可用环境变量覆盖（测试会改成临时目录）。
+UPLOAD_DIR = Path(
+    os.environ.get("DECIDEKIT_UPLOAD_DIR") or (ROOT / "demo" / "data" / "uploads")
+)
+_SHA_RE = re.compile(r"[0-9a-f]{16}")
+_SAFE_EXT_RE = re.compile(r"\.[a-z0-9]{1,10}")
+# 图片与 PDF 不接 OCR/解析：只保存原件，落一条「需人工」记录。
+_NO_EXTRACT_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp",
+                   ".tif", ".tiff", ".heic", ".pdf"}
+
 
 def _rate_take(now: float | None = None) -> tuple[bool, int]:
     """跨进程配额：放行返回 (True, 0)，超限返回 (False, 到下一窗口的剩余秒数)。"""
@@ -507,6 +519,109 @@ def _history_save_unlocked(data: dict) -> None:
                 store.upsert_record(role, item)
 
 
+def _safe_suffix(name: str) -> str:
+    """只取最后一段小写后缀用于拼文件名，挡住路径与奇怪字符。"""
+    suffix = Path(str(name or "")).suffix.lower()
+    return suffix if _SAFE_EXT_RE.fullmatch(suffix) else ".bin"
+
+
+def _doc_path(sha: str, name: str) -> Path:
+    return UPLOAD_DIR / (sha + _safe_suffix(name))
+
+
+_DOC_MIME_BY_EXT = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".pdf": "application/pdf",
+    ".md": "text/markdown",
+    ".markdown": "text/markdown",
+    ".txt": "text/plain",
+    ".log": "text/plain",
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
+def _doc_mime(name: str, mime: str | None) -> str | None:
+    """记录的 doc_mime 可能是入库时猜的 octet-stream；响应时按后缀兜底，不改记录。"""
+    if mime and mime != "application/octet-stream":
+        return mime
+    return _DOC_MIME_BY_EXT.get(_safe_suffix(name), mime or "application/octet-stream")
+
+
+def _save_doc(name: str, data: bytes, mime: str | None = None) -> dict:
+    """按 sha256 前 16 位保存原件；同 sha 已存在就不重写。
+
+    保存失败只记日志、返回空 dict，不阻断本次导入（复核原件缺失好过整单失败）。
+    """
+    if not data or len(data) > MAX_UPLOAD:
+        return {}
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    path = _doc_path(digest, name)
+    try:
+        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+    except OSError as e:
+        _log_event({"event": "doc_save_failed", "error": str(e)})
+        return {}
+    return {
+        "doc_sha": digest,
+        "doc_name": str(name or ""),
+        "doc_mime": (
+            mime or mimetypes.guess_type(str(name or ""))[0]
+            or "application/octet-stream"
+        ),
+        "doc_bytes": len(data),
+    }
+
+
+def _doc_refs() -> set[str]:
+    try:
+        return {
+            str(r.get("doc_sha")) for r in store.list_records() if r.get("doc_sha")
+        }
+    except Exception:  # noqa: BLE001  读不到就当没有引用，宁可不删也不误删
+        return set()
+
+
+def _remove_doc_files(sha: str) -> None:
+    """删掉某个 sha 的所有原件；删不掉只记日志，绝不影响调用方的删除操作。"""
+    try:
+        paths = list(UPLOAD_DIR.glob(str(sha) + ".*"))
+    except OSError as e:
+        _log_event({"event": "doc_cleanup_failed", "sha": str(sha), "error": str(e)})
+        return
+    for path in paths:
+        try:
+            path.unlink()
+        except OSError as e:
+            _log_event({
+                "event": "doc_cleanup_failed",
+                "sha": str(sha),
+                "file": path.name,
+                "error": str(e),
+            })
+
+
+def _drop_unreferenced_docs(before: set[str]) -> None:
+    """删除前后对比引用集合：只清掉已经没有任何记录指向的原件。"""
+    for sha in before - _doc_refs():
+        _remove_doc_files(sha)
+
+
+def _cleanup_doc(sha) -> None:
+    """单条删除后调用：仍被其它记录引用（内容去重）就保留文件。"""
+    sha = str(sha or "")
+    if _SHA_RE.fullmatch(sha) and sha not in _doc_refs():
+        _remove_doc_files(sha)
+
+
 def _audit_append(line: dict) -> bool:
     """写一条审计；失败只返回 False，由调用方决定是否上报。"""
     try:
@@ -520,8 +635,10 @@ def _purge_expired_unlocked(now: datetime | None = None) -> int:
     """删除早于留存期的记录并返回条数；留存期按最后活动时间算。"""
     now = now or datetime.now()
     cutoff = now - timedelta(days=RETENTION_DAYS)
+    before_docs = _doc_refs()
     removed = store.purge_before(cutoff.isoformat(timespec="seconds"))
     if removed:
+        _drop_unreferenced_docs(before_docs)
         _audit_append({
             "ts": now.isoformat(timespec="seconds"),
             "action": "purge",
@@ -624,14 +741,21 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
         "text": safe[:2000],
         "text_truncated": len(safe) > 2000,
         "text_redacted": safe != (text or ""),
+        # 原件只记元数据；二进制在 UPLOAD_DIR，payload 里不塞大字段。
+        "doc_sha": body.get("doc_sha") or "",
+        "doc_name": body.get("doc_name") or "",
+        "doc_mime": body.get("doc_mime") or "",
+        "doc_bytes": body.get("doc_bytes") or 0,
         "created_at": datetime.now().isoformat(timespec="seconds"),
     }
     try:
         with _HISTORY_LOCK:
+            before_docs = _doc_refs()
             store.upsert_record(role, item)
             # 超出每岗位上限的部分丢掉最旧的（list 已是 created_at DESC）。
             for extra in store.list_records(role)[_HISTORY_MAX:]:
                 store.delete_one(role, extra["id"])
+            _drop_unreferenced_docs(before_docs)
             try:
                 _purge_expired_unlocked()
             except Exception:  # noqa: BLE001
@@ -802,8 +926,7 @@ def _regrade(
         before = copy.deepcopy(before)
         merged = {**before, **fields}
         conflicts = _invoice_selfcheck(merged) if role == "invoice" else []
-        expected_version = item.get("version") or 1
-        version = expected_version + 1
+        expected_version = item.pop("version", None) or 1
         ts = datetime.now().isoformat(timespec="seconds")
 
         if "original_output" not in item:
@@ -830,8 +953,11 @@ def _regrade(
         except Exception:  # noqa: BLE001
             return 500, {"ok": False, "stage": "persist", "error": "主记录写入失败"}
         item.pop("expected_version", None)
-        # 版本由 DB 自增，这里只是把结果带回响应，不参与写入。
-        item["version"] = version
+        row = store.get_record(role, eid)
+        if row is None:
+            return 500, {"ok": False, "stage": "persist", "error": "回读主记录失败"}
+        version = row["version"]
+        item = row
 
         line = {
             "ts": ts,
@@ -980,28 +1106,40 @@ def health():
 
 
 def _ingest_and_run(
-    role: str, name: str, data: bytes, jd: str | None = None
+    role: str, name: str, data: bytes, jd: str | None = None,
+    mime: str | None = None,
 ) -> tuple[int, dict]:
     """解析文件 → 调模型 → 判堆 → 落盘，返回 (HTTP 状态码, 响应体)。"""
-    try:
-        text, kind, meta = ingest.extract(name, data)
-    except Exception as e:  # noqa: BLE001
-        return 400, {"ok": False, "stage": "ingest", "name": name, "error": str(e)}
-
-    safe, redactions = _redact(role, text)
-
-    if role == "ticket":
-        result = handle_ticket(text)
-    elif role == "resume":
-        result = handle_resume(text, jd)
+    suffix = _safe_suffix(name)
+    if suffix in _NO_EXTRACT_EXT:
+        # shortcut: 图片/PDF 不接 OCR 与解析，只存原件并落一条需人工记录；
+        # 接入 OCR 后改为抽取文本再走模型。
+        text = ""
+        kind = "pdf" if suffix == ".pdf" else "image"
+        meta = {"no_extract": True}
+        result = {"ok": True, "output": {}, "raw": "", "latency_ms": 0, "usage": None}
     else:
-        result = handle_invoice(text)
+        try:
+            text, kind, meta = ingest.extract(name, data)
+        except Exception as e:  # noqa: BLE001
+            return 400, {"ok": False, "stage": "ingest", "name": name, "error": str(e)}
 
-    if result.get("stage") == "breaker":
-        return 503, result
+        if role == "ticket":
+            result = handle_ticket(text)
+        elif role == "resume":
+            result = handle_resume(text, jd)
+        else:
+            result = handle_invoice(text)
+
+        if result.get("stage") == "breaker":
+            return 503, result
+
+    doc = _save_doc(name, data, mime)
+    safe, redactions = _redact(role, text)
 
     ok = bool(result.get("ok"))
     body = {
+        **doc,
         "ok": ok,
         "stage": "done" if ok else "model",
         "name": name,
@@ -1021,6 +1159,8 @@ def _ingest_and_run(
         "text": safe[:6000],
         "text_redacted": safe != text,
     }
+    if meta.get("no_extract"):
+        body["note"] = "已保存原件；本界面不做 OCR/PDF 解析，字段需人工查看原件核对"
     if ok:
         body["output"] = result.get("output")
         new_id = _history_append(role, body, safe)
@@ -1096,7 +1236,9 @@ def api_run(
             return _too_large()
     else:
         data = file.file.read()
-    status, body = _ingest_and_run(role, name, data, jd)
+    status, body = _ingest_and_run(
+        role, name, data, jd, getattr(file, "content_type", None)
+    )
     headers = {}
     if status == 503 and body.get("stage") == "breaker":
         headers["Retry-After"] = str(body.get("retry_after", 1))
@@ -1119,6 +1261,41 @@ def api_history(role: str, request: Request = None):
     return {"ok": True, "items": _history_sorted(store.list_records(role), role)}
 
 
+@app.get("/api/doc/{role}/{eid}")
+def api_doc(role: str, eid: str, request: Request = None):
+    """取回复核用原件；每次成功读取写一条 doc_view 审计。"""
+    ident, deny = _auth_gate(request, "GET")
+    if deny:
+        return deny
+    if role not in ROLES:
+        return _history_role_error(role)
+    item = store.get_record(role, eid)
+    if item is None:
+        return JSONResponse(
+            status_code=404, content={"ok": False, "error": "记录不存在"}
+        )
+    sha = str(item.get("doc_sha") or "")
+    path = _doc_path(sha, item.get("doc_name") or "") if _SHA_RE.fullmatch(sha) else None
+    if path is None or not path.is_file():
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "error": "原件未保存（该记录导入于功能上线前）"},
+        )
+    _audit_append({
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "action": "doc_view",
+        "role": role,
+        "eid": eid,
+        "operator": ident["name"],
+        "doc_sha": sha,
+    })
+    return FileResponse(
+        path,
+        media_type=_doc_mime(item.get("doc_name") or "", item.get("doc_mime")),
+        headers={"Content-Disposition": "inline"},
+    )
+
+
 @app.delete("/api/history/{role}")
 def api_history_clear(role: str, request: Request = None):
     ident, deny = _auth_gate(request, "DELETE")
@@ -1128,7 +1305,9 @@ def api_history_clear(role: str, request: Request = None):
         return _history_role_error(role)
     targets = ROLES if role == "all" else (role,)
     with _HISTORY_LOCK:
+        before_docs = _doc_refs()
         removed = sum(store.delete_all(t) for t in targets)
+        _drop_unreferenced_docs(before_docs)
     audited = _audit_append({
         "ts": datetime.now().isoformat(timespec="seconds"),
         "action": "delete_all",
@@ -1150,7 +1329,10 @@ def api_history_delete_one(role: str, eid: str, request: Request = None):
     if role not in ROLES:
         return _history_role_error(role)
     with _HISTORY_LOCK:
+        item = store.get_record(role, eid)
         removed = 1 if store.delete_one(role, eid) else 0
+        if removed:
+            _cleanup_doc(item.get("doc_sha") if item else "")
     if not removed:
         return JSONResponse(status_code=404, content={"ok": False, "error": "记录不存在"})
     audited = _audit_append({
