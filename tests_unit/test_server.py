@@ -549,10 +549,13 @@ class HistorySelfHealTest(unittest.TestCase):
             "latency_ms": 0,
             "output": _invoice(amount_excl_tax="1000", tax="60", total="1100"),
             "text": "",
-            "created_at": "2026-01-01T00:00:00",
+            # 用当前时间：api_history 会先按留存期清理，过旧的夹具会被 purge 掉。
+            "created_at": datetime.now().isoformat(timespec="seconds"),
         })
-        with server._HISTORY_LOCK:
-            server._history_save_unlocked(data)
+        server.HISTORY_FILE.write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+        server._migrate_history()
 
     def tearDown(self):
         store.DB_PATH = self._db
@@ -560,6 +563,9 @@ class HistorySelfHealTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_invoice_history_recomputes_conflicts(self):
+        self.assertIn("imp-old", [r["id"] for r in store.list_records("invoice")])
+        self.assertTrue((self.tmp / "import-history.json.migrated").exists())
+        self.assertFalse((self.tmp / "import-history.json").exists())
         body = server.api_history("invoice")
         item = body["items"][0]
         self.assertTrue(item["conflicts"])
