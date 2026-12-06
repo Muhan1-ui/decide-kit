@@ -193,7 +193,10 @@ def upsert_record(role: str, item: dict, conn=None) -> str:
         item = dict(item)
         item["role"] = role
         expected = item.pop("expected_version", None)
-        if row is not None and not item.get("updated_at"):
+        if row is None:
+            item["created_at"] = item.get("created_at") or _now()
+            item["updated_at"] = item.get("updated_at") or item["created_at"]
+        elif not item.get("updated_at"):
             item["updated_at"] = _now()
         params = (
             eid,

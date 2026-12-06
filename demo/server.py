@@ -33,14 +33,9 @@ from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "routes"))
-sys.path.insert(0, str(ROOT / "demo"))
 
-import ingest  # noqa: E402
-import metrics  # noqa: E402
-import redact  # noqa: E402
-import store  # noqa: E402
-import volenc  # noqa: E402
-from breaker import Breaker  # noqa: E402
+from . import ingest, metrics, redact, store, volenc  # noqa: E402
+from .breaker import Breaker  # noqa: E402
 
 from ticket_a import chat as ticket_chat  # noqa: E402
 from resume_a import chat as resume_chat  # noqa: E402
@@ -726,6 +721,7 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
     # 存储边界自己兜底：无论调用方传原文还是已脱敏文本，落库前都再过一遍（幂等）。
     safe, redactions = _redact(role, text)
     redactions = body.get("redactions") or redactions
+    ts = datetime.now().isoformat(timespec="seconds")
     item = {
         "id": "imp-" + uuid.uuid4().hex[:12],
         "role": role,
@@ -746,7 +742,8 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
         "doc_name": body.get("doc_name") or "",
         "doc_mime": body.get("doc_mime") or "",
         "doc_bytes": body.get("doc_bytes") or 0,
-        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "created_at": ts,
+        "updated_at": ts,
     }
     try:
         with _HISTORY_LOCK:
@@ -762,6 +759,8 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
                 pass
     except Exception:  # noqa: BLE001
         return None
+    body["created_at"] = item["created_at"]
+    body["updated_at"] = item["updated_at"]
     return item["id"]
 
 

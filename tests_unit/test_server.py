@@ -16,11 +16,9 @@ import zipfile
 from datetime import datetime, timedelta
 from unittest import mock
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "demo"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import ingest  # noqa: E402
-import server  # noqa: E402
-import store  # noqa: E402
+from demo import ingest, server, store  # noqa: E402
 
 
 def _xlsx(sheets):
@@ -589,14 +587,11 @@ class RateLimitTest(unittest.TestCase):
     def _child_take(self, n):
         """另起一个 python 进程，对同一个 RATE_DB 调用 n 次 _rate_take。"""
         code = (
-            "import json, server;"
+            "import json; from demo import server;"
             "print(json.dumps([server._rate_take(%r)[0] for _ in range(%d)]))"
             % (self.now, n)
         )
         env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join(
-            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
-        )
         env["DECIDEKIT_RATE_DB"] = str(server.RATE_DB)
         proc = subprocess.run(
             [sys.executable, "-c", code],
@@ -1052,14 +1047,11 @@ class StoreConcurrencyTest(unittest.TestCase):
 
     def test_three_processes_write_120_records_without_loss(self):
         env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join(
-            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
-        )
         env["DECIDEKIT_DB"] = store.DB_PATH
         procs = []
         for p in range(3):
             code = (
-                "import store\n"
+                "from demo import store\n"
                 "for i in range(40):\n"
                 "    store.upsert_record('ticket', {'id': 'p%d-' + str(i), "
                 "'role': 'ticket', 'created_at': '2026-01-01T00:00:00'})\n" % p
@@ -1249,7 +1241,7 @@ class RedactRulesTest(unittest.TestCase):
     """送模前脱敏：长串优先级、金额不碰、角色专属规则。"""
 
     def setUp(self):
-        import redact
+        from demo import redact
         self.redact = redact
 
     def test_id_phone_email_are_masked(self):
@@ -1336,7 +1328,7 @@ class RedactTicketNameTest(unittest.TestCase):
     """工单正文里的客户姓名也要打码，且不能把业务动词误当姓名。"""
 
     def setUp(self):
-        import redact
+        from demo import redact
         self.redact = redact
 
     def test_customer_name_before_business_verb_is_masked(self):
@@ -1566,7 +1558,7 @@ class RunUsageTest(unittest.TestCase):
         self.assertEqual(summary["usage_missing_calls"], 1)
 
 
-import metrics  # noqa: E402
+from demo import metrics  # noqa: E402
 
 
 class MetricsTest(unittest.TestCase):
@@ -1635,7 +1627,7 @@ class MetricsTest(unittest.TestCase):
 
 # ---------------- 熔断：状态机 + _run 接入 ----------------
 
-import breaker  # noqa: E402
+from demo import breaker  # noqa: E402
 
 
 class BreakerStateTest(unittest.TestCase):
@@ -1781,13 +1773,10 @@ class PgBackendTest(unittest.TestCase):
     def test_three_processes_write_120_records_without_loss(self):
         env = dict(os.environ)
         env["DECIDEKIT_DB"] = PG_DSN
-        env["PYTHONPATH"] = os.pathsep.join(
-            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
-        )
         procs = []
         for p in range(3):
             code = (
-                "import store\n"
+                "from demo import store\n"
                 "assert store._is_pg(), store.DB_PATH.split('://')[0]\n"
                 "for i in range(40):\n"
                 f"    store.upsert_record({self.ROLE!r}, "
@@ -2061,7 +2050,8 @@ class OptimisticLockPgTest(unittest.TestCase):
     def test_three_processes_same_expected_version_one_wins(self):
         # 每个进程先读到 version=1，再用屏障卡住，确保三份 expected_version 相同。
         code = (
-            "import json, os, time, pathlib, store, server\n"
+            "import json, os, time, pathlib\n"
+            "from demo import server, store\n"
             "barrier = pathlib.Path(%r)\n"
             "real = store.get_record\n"
             "def slow_get(role, eid, conn=None):\n"
@@ -2077,9 +2067,6 @@ class OptimisticLockPgTest(unittest.TestCase):
         ) % (str(self.barrier), self.eid)
         env = dict(os.environ)
         env["DECIDEKIT_DB"] = PG_DSN
-        env["PYTHONPATH"] = os.pathsep.join(
-            ["demo", env["PYTHONPATH"]] if env.get("PYTHONPATH") else ["demo"]
-        )
         procs = [
             subprocess.Popen(
                 [sys.executable, "-c", code],
@@ -2707,3 +2694,32 @@ class PdfIngestTest(unittest.TestCase):
         self.assertIsInstance(meta["text_pages"], int)
         self.assertEqual(meta["pages"], 1)
         self.assertEqual(meta["text_pages"], 1)
+
+
+class ModuleIdentityAndDefaultsTest(unittest.TestCase):
+    """同名模块只能有一份；测试进程的默认库不能是开发库；插入必须补全时间戳。"""
+
+    def test_no_duplicate_store_module(self):
+        self.assertIs(server.store, store)
+        self.assertIs(server.store, sys.modules[server.store.__name__])
+        self.assertEqual(server.store.__name__, "demo.store")
+
+    def test_default_db_path_is_not_repo_db_when_testing(self):
+        repo_db = (
+            pathlib.Path(store.__file__).resolve().parent / "data" / "decidekit.db"
+        ).resolve()
+        self.assertNotEqual(pathlib.Path(store.DB_PATH).resolve(), repo_db)
+
+    def test_insert_sets_both_timestamps(self):
+        old = store.DB_PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            store.DB_PATH = str(pathlib.Path(tmp) / "decidekit.db")
+            try:
+                store.upsert_record("ticket", {"id": "ts-1", "role": "ticket"})
+                rec = store.get_record("ticket", "ts-1")
+            finally:
+                store.DB_PATH = old
+        self.assertTrue(rec["created_at"])
+        self.assertTrue(rec["updated_at"])
+        datetime.fromisoformat(rec["created_at"])
+        datetime.fromisoformat(rec["updated_at"])
