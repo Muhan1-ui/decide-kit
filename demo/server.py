@@ -1296,6 +1296,79 @@ def api_doc(role: str, eid: str, request: Request = None):
     )
 
 
+PREVIEW_MAX_CHARS = 200000   # 在线预览单次最多返回的字符数
+_PREVIEW_TEXT_EXT = {
+    ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".log", ".docx", ".xlsx",
+}
+_PREVIEW_IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
+
+
+@app.get("/api/doc/{role}/{eid}/view")
+def api_doc_view(role: str, eid: str, request: Request = None):
+    """把原件转成可直接显示的形态；每次成功读取写一条 doc_view 审计。"""
+    ident, deny = _auth_gate(request, "GET")
+    if deny:
+        return deny
+    if role not in ROLES:
+        return _history_role_error(role)
+    item = store.get_record(role, eid)
+    if item is None:
+        return JSONResponse(
+            status_code=404, content={"ok": False, "error": "记录不存在"}
+        )
+    name = str(item.get("doc_name") or "")
+    body = {
+        "ok": True,
+        "kind": "none",
+        "text": "",
+        "truncated": False,
+        "note": "",
+        "name": name,
+        "bytes": int(item.get("doc_bytes") or 0),
+    }
+    sha = str(item.get("doc_sha") or "")
+    path = _doc_path(sha, name) if _SHA_RE.fullmatch(sha) else None
+    if path is None or not path.is_file():
+        body["note"] = "该记录导入于功能上线前，未保存原件"
+        return body
+
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        body["kind"] = "pdf"
+    elif suffix in _PREVIEW_IMAGE_EXT:
+        body["kind"] = "image"
+    elif suffix in _PREVIEW_TEXT_EXT:
+        try:
+            text = ingest.preview_text(path.name, path.read_bytes())
+        except (OSError, ValueError) as e:
+            return JSONResponse(
+                status_code=500,
+                content={"ok": False, "error": f"原件读取失败：{e}"},
+            )
+        if len(text) > PREVIEW_MAX_CHARS:
+            text = text[:PREVIEW_MAX_CHARS]
+            body["truncated"] = True
+        body["kind"] = "text"
+        body["text"] = text
+        if suffix in (".docx", ".xlsx"):
+            body["note"] = "这是解析后的文本，格式不保留"
+        if body["truncated"]:
+            body["note"] = (body["note"] + "；" if body["note"] else "") + "内容过长，已截断"
+    else:
+        body["note"] = "该格式不支持在线预览，请下载原件"
+
+    _audit_append({
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "action": "doc_view",
+        "role": role,
+        "eid": eid,
+        "operator": ident["name"],
+        "doc_sha": sha,
+        "via": "view",
+    })
+    return body
+
+
 @app.delete("/api/history/{role}")
 def api_history_clear(role: str, request: Request = None):
     ident, deny = _auth_gate(request, "DELETE")

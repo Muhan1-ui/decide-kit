@@ -273,6 +273,11 @@
   .score{font-size:13px;font-weight:600;color:var(--t1)}
   .score small{font-size:10.5px;font-weight:400;color:var(--t3)}
   .sec-t{font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--t3);margin:0 0 7px}
+  .docpre{
+    margin:0;padding:12px;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+    font-family:var(--mono);font-size:12.5px;line-height:1.55;color:var(--t1);
+    background:var(--surface2);border:1px solid var(--line);border-radius:8px;
+  }
   .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px}
   .chips .tag{white-space:normal;height:auto;min-height:20px;padding:2px 7px;line-height:1.55;max-width:100%;text-align:left;word-break:break-word}
   .chips:empty::after{content:"—";color:var(--t3);font-size:11.5px}
@@ -824,38 +829,76 @@
   }
   async function mountDoc(host, s, role){
     if (!host || !s || !s.doc_sha) return;
-    const note = () => host.querySelector('.muted');
+    const fail = msg => {
+      const el = host.querySelector('.muted');
+      if (el) el.textContent = msg;
+    };
     try {
-      const res = await dkFetch(API + '/api/doc/' + encodeURIComponent(role) + '/' + encodeURIComponent(s.id));
-      if (!res.ok){
-        const j = await res.json().catch(() => null);
-        const el = note();
-        if (el) el.textContent = (j && j.error) ? String(j.error) : ('原件读取失败（HTTP ' + res.status + '）');
+      const base = API + '/api/doc/' + encodeURIComponent(role) + '/' + encodeURIComponent(s.id);
+      const res = await dkFetch(base + '/view');
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j || !j.ok){
+        fail((j && j.error) ? String(j.error) : ('原件读取失败（HTTP ' + res.status + '）'));
         return;
       }
-      const blob = await res.blob();
-      const mime = s.doc_mime || blob.type || '';
-      if (_docObjUrl){ URL.revokeObjectURL(_docObjUrl); _docObjUrl = null; }
-      _docObjUrl = URL.createObjectURL(blob);
-      const url = _docObjUrl;
-      const name = s.doc_name || '原件';
-      let view;
-      if (/^image\//.test(mime)){
-        view = '<a href="' + url + '" target="_blank" rel="noopener" title="点击放大">' +
-          '<img src="' + url + '" alt="' + esc(name) + '" style="max-width:100%;max-height:420px;border-radius:6px;display:block"></a>';
-      } else if (mime === 'application/pdf'){
-        view = '<embed type="application/pdf" src="' + url + '" style="width:100%;height:420px;border:1px solid var(--line);border-radius:6px">';
-      } else {
-        view = '<div class="muted tiny">浏览器不能直接渲染该格式</div>' +
-          '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">' +
-          '<span class="mono tiny">' + esc(name) + '</span>' +
-          '<span class="muted tiny">' + fmtBytes(s.doc_bytes) + '</span>' +
-          '<a class="btn" href="' + url + '" download="' + esc(name) + '">下载原件</a></div>';
+      const name = j.name || s.doc_name || '原件';
+      /* 下载仍走 blob，兼容开启鉴权时的 Bearer 令牌 */
+      let dlUrl = null;
+      if (j.kind !== 'none'){
+        const ores = await dkFetch(base);
+        if (ores.ok){
+          if (_docObjUrl){ URL.revokeObjectURL(_docObjUrl); _docObjUrl = null; }
+          _docObjUrl = URL.createObjectURL(await ores.blob());
+          dlUrl = _docObjUrl;
+        }
       }
-      host.innerHTML = '<div class="sec-t">原件</div>' + view;
+      host.innerHTML = '<div class="sec-t">原件</div>';
+      if (j.kind === 'text'){
+        const cap = document.createElement('div');
+        cap.className = 'muted tiny';
+        cap.style.marginBottom = '6px';
+        cap.textContent = '原件内容（解析后文本，格式不保留）';
+        host.appendChild(cap);
+        const pre = document.createElement('pre');
+        pre.className = 'docpre';
+        pre.textContent = j.text;   // 原件内容不可信，只当文本插入
+        host.appendChild(pre);
+        if (j.truncated){
+          const t = document.createElement('div');
+          t.className = 'muted tiny';
+          t.style.marginTop = '6px';
+          t.textContent = '内容过长，已截断显示';
+          host.appendChild(t);
+        }
+      } else if (j.kind === 'pdf' && dlUrl){
+        const box = document.createElement('div');
+        box.innerHTML = '<embed type="application/pdf" src="' + dlUrl + '" style="width:100%;height:420px;border:1px solid var(--line);border-radius:6px">';
+        host.appendChild(box);
+      } else if (j.kind === 'image' && dlUrl){
+        const box = document.createElement('div');
+        box.innerHTML = '<a href="' + dlUrl + '" target="_blank" rel="noopener" title="点击放大">' +
+          '<img src="' + dlUrl + '" alt="' + esc(name) + '" style="max-width:100%;max-height:420px;border-radius:6px;display:block"></a>';
+        host.appendChild(box);
+      }
+      if (j.note && j.kind !== 'text'){   // 文本类说明已由上方标题与截断提示覆盖
+        const n = document.createElement('div');
+        n.className = 'muted tiny';
+        n.textContent = j.note;
+        host.appendChild(n);
+      }
+      if (dlUrl){
+        const d = document.createElement('div');
+        d.style.marginTop = '6px';
+        const a = document.createElement('a');
+        a.className = 'muted tiny';
+        a.href = dlUrl;
+        a.download = name;
+        a.textContent = '下载原件 · ' + name + ' · ' + fmtBytes(j.bytes);
+        d.appendChild(a);
+        host.appendChild(d);
+      }
     } catch (err){
-      const el = note();
-      if (el) el.textContent = '原件读取失败：' + short((err && err.message) || err, 60);
+      fail('原件读取失败：' + short((err && err.message) || err, 60));
     }
   }
   document.addEventListener('click', e => {

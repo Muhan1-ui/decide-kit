@@ -2553,3 +2553,88 @@ class DocOriginalTest(unittest.TestCase):
         self.assertTrue(resp["ok"])
         self.assertFalse(path.exists())
         self.assertIsNone(store.get_record("invoice", eid))
+
+
+class DocViewTest(unittest.TestCase):
+    """追加：抽屉内联预览端点 /api/doc/{role}/{eid}/view。"""
+
+    setUp = DocOriginalTest.setUp
+    tearDown = DocOriginalTest.tearDown
+    _import = DocOriginalTest._import
+    _req = DocOriginalTest._req
+
+    @staticmethod
+    def _docx(text):
+        """最小 docx：_docx_text 只读 word/document.xml。"""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                "<w:body><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:body></w:document>" % text,
+            )
+        return buf.getvalue()
+
+    def _view(self, role, eid):
+        return server.api_doc_view(role, eid)
+
+    def test_view_md_returns_text_equal_to_bytes(self):
+        data = "# 标题\n正文内容。\n".encode("utf-8")
+        eid, _, data = self._import("invoice.md", data)
+        body = self._view("invoice", eid)
+        self.assertEqual(body["kind"], "text")
+        self.assertEqual(body["text"], data.decode("utf-8"))
+        self.assertFalse(body["truncated"])
+
+    def test_view_docx_returns_real_sentence(self):
+        sentence = "发票号 INV-2026，合计 1060 元。"
+        eid, _, _ = self._import("invoice.docx", self._docx(sentence))
+        body = self._view("invoice", eid)
+        self.assertEqual(body["kind"], "text")
+        self.assertIn(sentence, body["text"])
+
+    def test_view_xlsx_note_says_format_not_kept(self):
+        eid, _, _ = self._import("invoice.xlsx", _xlsx(["单元格内容"]))
+        body = self._view("invoice", eid)
+        self.assertEqual(body["kind"], "text")
+        self.assertIn("格式不保留", body["note"])
+
+    def test_view_truncates_long_text_at_200000(self):
+        # 直接落盘建记录：只测 view 的截断，不触发导入链路的脱敏。
+        data = ("长" * 210000).encode("utf-8")
+        info = server._save_doc("invoice.txt", data)
+        store.upsert_record("invoice", {
+            "id": "imp-long",
+            "role": "invoice",
+            "name": "",
+            "kind": "",
+            "chars": 210000,
+            "pile": "",
+            "latency_ms": 0,
+            "output": {},
+            "text": "",
+            "created_at": "2026-01-01T00:00:00",
+            **info,
+        })
+        body = self._view("invoice", "imp-long")
+        self.assertTrue(body["truncated"])
+        self.assertEqual(len(body["text"]), 200000)
+        self.assertIn("内容过长，已截断", body["note"])
+
+    def test_view_legacy_record_without_sha_is_none(self):
+        store.upsert_record("invoice", {
+            "id": "imp-legacy",
+            "role": "invoice",
+            "name": "",
+            "kind": "",
+            "chars": 0,
+            "pile": "",
+            "latency_ms": 0,
+            "output": {},
+            "text": "",
+            "created_at": "2026-01-01T00:00:00",
+        })
+        body = self._view("invoice", "imp-legacy")
+        self.assertEqual(body["kind"], "none")
+        self.assertIn("未保存原件", body["note"])

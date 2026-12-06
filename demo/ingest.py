@@ -143,6 +143,17 @@ def _xlsx_text(data: bytes) -> tuple[str, int]:
     return "\n".join(lines).strip(), sheets_total
 
 
+def preview_text(filename: str, data: bytes) -> str:
+    """取出可直接显示的纯文本；docx/xlsx 返回解析后的文本（格式不保留）。"""
+    name = filename or ""
+    suffix = ("." + name.rsplit(".", 1)[1].lower()) if "." in name else ""
+    if suffix == ".docx":
+        return _docx_text(data)
+    if suffix == ".xlsx":
+        return _xlsx_text(data)[0]
+    return _decode_text(data)
+
+
 def extract(filename: str, data: bytes) -> tuple[str, str, dict]:
     """返回 (文本, 抽取方式, meta)。抽取方式 ∈ {"text","docx","xlsx"}。"""
     name = filename or ""
