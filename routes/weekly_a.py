@@ -18,8 +18,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE_URL = "http://127.0.0.1:3425/v1/chat/completions"
-API_KEY = "magpie"
+BASE_URL = os.environ.get("DECIDEKIT_GATEWAY_URL", "http://127.0.0.1:3425/v1/chat/completions")
+API_KEY = os.environ.get("DECIDEKIT_GATEWAY_KEY", "magpie")
 MODEL = "workbuddy/deepseek-v4.1-flash"
 TIMEOUT = 180
 

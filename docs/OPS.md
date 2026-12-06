@@ -44,6 +44,19 @@ export DECIDEKIT_REDACT=on
 python -m uvicorn demo.server:app --host 127.0.0.1 --port 8000
 ```
 
+## 网关凭据
+
+`routes/` 里的路线脚本通过两个环境变量读取网关地址与密钥：
+
+| 变量 | 默认 | 含义 |
+|---|---|---|
+| `DECIDEKIT_GATEWAY_URL` | `http://127.0.0.1:3425/v1/chat/completions` | 网关 chat completions 端点 |
+| `DECIDEKIT_GATEWAY_KEY` | `magpie` | 网关 Bearer 令牌 |
+
+默认值与历史行为一致（默认值写在代码里，仓库不含真实密钥）；不设环境变量时行为完全不变。
+
+**已知未做**：`demo/data/tokens.json` 里存的是明文令牌（便于本地演示直接读取）。生产环境应改为存哈希（如 sha256）并在校验时比对哈希，或改用 OIDC——当前未实现，属已知缺口。
+
 ## 静态加密（数据落盘）
 
 本系统只支持**卷级加密**：Windows 用 BitLocker，Linux 用 LUKS。不做应用层加密，也不对单个字段或文件加密。加密由操作系统在卷这一层完成，应用只检测、不参与密钥管理。

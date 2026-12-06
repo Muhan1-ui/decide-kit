@@ -2270,3 +2270,98 @@ class BitLockerDetailTest(unittest.TestCase):
         self.assertNotIn("CategoryInfo", detail)
         self.assertNotIn(".psm1", detail)
         self.assertNotIn("\n", detail)
+
+
+class HistoryRedactionTest(unittest.TestCase):
+    """P1：落盘正文必须是脱敏后文本，未脱敏原文不进 records、也不躺进库文件。"""
+
+    SAMPLE = (
+        "客户 张三 手机 13812345678 身份证 110101199003071234 "
+        "邮箱 zhang@example.com 发票号 15230894 金额 6780.00 日期 2026-05-06"
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._tmp.name)
+        self._db = store.DB_PATH
+        self._history_file = server.HISTORY_FILE
+        self._audit_file = server.AUDIT_FILE
+        store.DB_PATH = str(self.tmp / "decidekit.db")
+        server.HISTORY_FILE = self.tmp / "import-history.json"
+        server.AUDIT_FILE = self.tmp / "audit.jsonl"
+
+    def tearDown(self):
+        store.DB_PATH = self._db
+        server.HISTORY_FILE = self._history_file
+        server.AUDIT_FILE = self._audit_file
+        self._tmp.cleanup()
+
+    def _run_ticket(self):
+        """走真实的 _ingest_and_run 链路，只挡掉模型调用，脱敏不 mock。"""
+        with mock.patch.object(
+            server,
+            "handle_ticket",
+            return_value={"ok": True, "output": {}, "raw": "", "latency_ms": 1},
+        ):
+            return server._ingest_and_run(
+                "ticket", "probe.txt", self.SAMPLE.encode("utf-8")
+            )
+
+    def test_history_stores_redacted_text_only(self):
+        status, body = self._run_ticket()
+        self.assertEqual(status, 200)
+        stored = store.get_record("ticket", body["id"])["text"]
+        for pii in ("13812345678", "110101199003071234", "zhang@example.com"):
+            self.assertNotIn(pii, stored)
+
+    def test_history_keeps_business_fields(self):
+        status, body = self._run_ticket()
+        self.assertEqual(status, 200)
+        stored = store.get_record("ticket", body["id"])["text"]
+        for field in ("15230894", "6780.00", "2026-05-06"):
+            self.assertIn(field, stored)
+
+    def test_db_file_bytes_have_no_pii(self):
+        self._run_ticket()
+        db = self.tmp / "decidekit.db"
+        raw = b"".join(
+            p.read_bytes()
+            for p in (db, pathlib.Path(str(db) + "-wal"))
+            if p.exists()
+        )
+        self.assertNotIn(b"13812345678", raw)
+
+    def test_chars_keeps_raw_length_and_flag(self):
+        raw_text = ingest.extract("probe.txt", self.SAMPLE.encode("utf-8"))[0]
+        status, body = self._run_ticket()
+        self.assertEqual(status, 200)
+        self.assertEqual(body["chars"], len(raw_text))
+        self.assertIs(body["text_redacted"], True)
+        self.assertNotIn("13812345678", body["text"])
+
+    def test_history_append_redacts_even_when_called_directly(self):
+        """存储边界自兜底：即使调用方不脱敏直接传原文，落库也只能是脱敏文本。"""
+        raw = (
+            "客户张三来电，手机 13812345678，身份证 110101199003071234，"
+            "邮箱 zhang@example.com，账号 6222020200112345678"
+        )
+        new_id = server._history_append("ticket", {"ok": True}, raw)
+        self.assertIsNotNone(new_id)
+        stored = store.get_record("ticket", new_id)["text"]
+        for pii in (
+            "13812345678",
+            "110101199003071234",
+            "zhang@example.com",
+            "6222020200112345678",
+        ):
+            self.assertNotIn(pii, stored)
+        self.assertIn("[手机号]", stored)
+
+    def test_history_append_redacts_resume_name_pattern(self):
+        raw = "姓名：李四\n手机 13900001111"
+        new_id = server._history_append("resume", {"ok": True}, raw)
+        self.assertIsNotNone(new_id)
+        stored = store.get_record("resume", new_id)["text"]
+        self.assertNotIn("13900001111", stored)
+        self.assertNotIn("李四", stored)
+        self.assertIn("[姓名]", stored)

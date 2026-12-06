@@ -606,6 +606,9 @@ def _auth_warn_on_startup() -> None:
 def _history_append(role: str, body: dict, text: str) -> str | None:
     """成功导入后落盘一条，返回记录 id；写盘失败返回 None，由调用方决定是否报错。"""
     text = text or ""
+    # 存储边界自己兜底：无论调用方传原文还是已脱敏文本，落库前都再过一遍（幂等）。
+    safe, redactions = _redact(role, text)
+    redactions = body.get("redactions") or redactions
     item = {
         "id": "imp-" + uuid.uuid4().hex[:12],
         "role": role,
@@ -617,9 +620,10 @@ def _history_append(role: str, body: dict, text: str) -> str | None:
         "usage": body.get("usage") or {},
         "output": body.get("output") or {},
         "conflicts": body.get("conflicts") or [],
-        "redactions": body.get("redactions") or dict(_EMPTY_REDACTIONS),
-        "text": text[:2000],
-        "text_truncated": len(text) > 2000,
+        "redactions": redactions,
+        "text": safe[:2000],
+        "text_truncated": len(safe) > 2000,
+        "text_redacted": safe != (text or ""),
         "created_at": datetime.now().isoformat(timespec="seconds"),
     }
     try:
@@ -984,6 +988,8 @@ def _ingest_and_run(
     except Exception as e:  # noqa: BLE001
         return 400, {"ok": False, "stage": "ingest", "name": name, "error": str(e)}
 
+    safe, redactions = _redact(role, text)
+
     if role == "ticket":
         result = handle_ticket(text)
     elif role == "resume":
@@ -1011,12 +1017,13 @@ def _ingest_and_run(
         "latency_ms": result.get("latency_ms", 0),
         "raw": result.get("raw", ""),
         "usage": result.get("usage"),
-        "redactions": result.get("redactions") or dict(_EMPTY_REDACTIONS),
-        "text": text[:6000],
+        "redactions": redactions,
+        "text": safe[:6000],
+        "text_redacted": safe != text,
     }
     if ok:
         body["output"] = result.get("output")
-        new_id = _history_append(role, body, text)
+        new_id = _history_append(role, body, safe)
         if new_id is None:
             return 500, {
                 "ok": False,
