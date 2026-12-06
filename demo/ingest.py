@@ -1,11 +1,12 @@
-"""零依赖文件抽取：txt/md/csv/json/log 直接解码，docx/xlsx 用标准库 zipfile + 正则。
+"""文件抽取：txt/md/csv/json/log 直接解码，docx/xlsx 用标准库，pdf 用 pypdf。
 
 对外只有一个纯函数：
 
     extract(filename, data) -> (text, kind, meta)
 
-kind ∈ {"text", "docx", "xlsx"}。meta 是附加信息 dict，xlsx 至少含
-{"sheets_total": n, "sheets_read": 1}，其它格式为 {}。
+kind ∈ {"text", "docx", "xlsx", "pdf"}。meta 是附加信息 dict，xlsx 至少含
+{"sheets_total": n, "sheets_read": 1}，pdf 含 {"pages": n, "text_pages": m}，
+其它格式为 {}。
 不支持的格式抛 ValueError，消息里直接写下一步怎么办。
 本模块无副作用，不读写磁盘、不联网。
 """
@@ -15,11 +16,16 @@ import re
 import sys
 import zipfile
 
+from pypdf import PdfReader
+
 SUPPORTED = {
     ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".docx", ".xlsx",
+    ".pdf",
 }
 
 MAX_CHARS = 60000
+MAX_PDF_PAGES = 200
+MIN_PDF_TEXT = 20   # 少于这个字符数按扫描件处理（无文本层）
 
 # 解压预算：用 ZipInfo.file_size 累加，不解压就能判断，防 zip 炸弹。
 MAX_UNZIPPED = 50 * 1024 * 1024
@@ -143,6 +149,27 @@ def _xlsx_text(data: bytes) -> tuple[str, int]:
     return "\n".join(lines).strip(), sheets_total
 
 
+def _pdf_text(data: bytes) -> tuple[str, int, int]:
+    """返回 (拼接后的文本, 页数, 有文本层的页数)。pypdf 原始异常不直接暴露给前端。"""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = reader.pages
+        if len(pages) > MAX_PDF_PAGES:
+            raise ValueError(f"PDF 页数过多（>{MAX_PDF_PAGES} 页），请拆分后导入")
+        chunks = []
+        text_pages = 0
+        for page in pages:
+            chunk = page.extract_text() or ""
+            if chunk.strip():
+                text_pages += 1
+            chunks.append(chunk)
+    except ValueError:
+        raise
+    except Exception as e:  # 加密、损坏、缺依赖等，统一成人话
+        raise ValueError("PDF 无法打开（可能加密或损坏）") from e
+    return "\n".join(chunks), len(pages), text_pages
+
+
 def preview_text(filename: str, data: bytes) -> str:
     """取出可直接显示的纯文本；docx/xlsx 返回解析后的文本（格式不保留）。"""
     name = filename or ""
@@ -160,8 +187,6 @@ def extract(filename: str, data: bytes) -> tuple[str, str, dict]:
     suffix = ("." + name.rsplit(".", 1)[1].lower()) if "." in name else ""
 
     if suffix not in SUPPORTED:
-        if suffix == ".pdf":
-            raise ValueError("PDF 需要先转文本：本界面不装第三方库，请另存为 .txt 或 .docx")
         if suffix in (".doc", ".xls"):
             raise ValueError("旧版 Office 格式不支持，请另存为 .docx / .xlsx")
         if suffix in _IMAGE_EXT:
@@ -185,6 +210,15 @@ def extract(filename: str, data: bytes) -> tuple[str, str, dict]:
         if sheets_total > 1:
             text += f"\n（只读取了第 1 张工作表，共 {sheets_total} 张；其余工作表未处理）"
         return text, "xlsx", {"sheets_total": sheets_total, "sheets_read": 1}
+
+    if suffix == ".pdf":
+        text, pages, text_pages = _pdf_text(data)
+        if len(text.strip()) < MIN_PDF_TEXT:
+            raise ValueError(
+                "该 PDF 没有可提取的文本层（可能是扫描件）。"
+                "请改用电子发票原件，或先用 OCR 转成文本再导入。"
+            )
+        return _truncate(_clean(text)), "pdf", {"pages": pages, "text_pages": text_pages}
 
     text = _clean(_decode_text(data))
     if not text:

@@ -2638,3 +2638,66 @@ class DocViewTest(unittest.TestCase):
         body = self._view("invoice", "imp-legacy")
         self.assertEqual(body["kind"], "none")
         self.assertIn("未保存原件", body["note"])
+
+
+class PdfIngestTest(unittest.TestCase):
+    """追加：PDF 抽文本层、扫描件判定、损坏文件与页数上限。"""
+
+    @staticmethod
+    def _pdf(stream="BT /F1 12 Tf 72 720 Td (Invoice No 15230894 Total 1060) Tj ET"):
+        """手写最小 PDF：不依赖 reportlab，xref 偏移按实际长度算。"""
+        body = stream.encode("utf-8")
+        objs = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length " + str(len(body)).encode() + b" >>\nstream\n" + body + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ]
+        out = b"%PDF-1.4\n"
+        offsets = []
+        for i, obj in enumerate(objs, 1):
+            offsets.append(len(out))
+            out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+        xref = len(out)
+        out += f"xref\n0 {len(objs) + 1}\n".encode() + b"0000000000 65535 f \n"
+        for off in offsets:
+            out += f"{off:010d} 00000 n \n".encode()
+        out += (
+            f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref}\n%%EOF\n"
+        ).encode()
+        return out
+
+    def test_text_pdf_extracts_invoice_number(self):
+        text, kind, meta = ingest.extract("a.pdf", self._pdf())
+        self.assertEqual(kind, "pdf")
+        self.assertIn("15230894", text)
+        self.assertIn("Invoice No", text)
+
+    def test_pdf_without_text_layer_is_rejected_as_scan(self):
+        with self.assertRaises(ValueError) as ctx:
+            ingest.extract("scan.pdf", self._pdf("q Q"))
+        self.assertIn("扫描件", str(ctx.exception))
+
+    def test_corrupt_pdf_hides_pypdf_exception_class(self):
+        with self.assertRaises(ValueError) as ctx:
+            ingest.extract("broken.pdf", b"%PDF-1.4 garbage")
+        message = str(ctx.exception)
+        self.assertIn("无法打开", message)
+        self.assertNotIn("Error", message)
+
+    def test_more_than_200_pages_is_rejected(self):
+        fake = types.SimpleNamespace(pages=[object()] * 201)
+        with mock.patch.object(ingest, "PdfReader", return_value=fake):
+            with self.assertRaises(ValueError) as ctx:
+                ingest.extract("big.pdf", b"%PDF-1.4")
+        self.assertIn("页数过多", str(ctx.exception))
+
+    def test_meta_has_integer_pages_and_text_pages(self):
+        _, _, meta = ingest.extract("a.pdf", self._pdf())
+        self.assertIsInstance(meta["pages"], int)
+        self.assertIsInstance(meta["text_pages"], int)
+        self.assertEqual(meta["pages"], 1)
+        self.assertEqual(meta["text_pages"], 1)

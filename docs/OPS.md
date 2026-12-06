@@ -24,6 +24,7 @@ python -m uvicorn demo.server:app --host 127.0.0.1 --port 8317
 - **CORS 当前允许所有来源**（`allow_origins=["*"]`）。生产必须在网关层收紧到实际前端域名，并限制方法/请求头。
 - 多进程/多 worker 可共用同一个 SQLite 文件（WAL + `BEGIN IMMEDIATE`）；限流也落在共享的 `rate.db` 上。
 - 上传单文件上限 5MB，网关层可再设一层请求体上限。
+- 支持的导入格式：`.txt` `.md` `.markdown` `.csv` `.tsv` `.json` `.log` `.docx` `.xlsx` `.pdf`；**扫描件 PDF 不支持**（无文本层），需先 OCR 或改用电子发票。
 
 ## 环境变量
 

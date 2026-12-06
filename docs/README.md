@@ -167,9 +167,9 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 
 双击 `启动演示.bat`（会先探 3425 网关再起 8000 服务）后，三个岗位台顶部各有「批量导入」区：把文件拖进去或点「选择文件」，逐个交本地服务处理，结果显示为「自动放行 / 需人工 / 失败」，并直接并入该台列表，汇总标签与页脚同步重算。
 
-- 支持 `.txt` `.md` `.markdown` `.csv` `.tsv` `.json` `.log` `.docx` `.xlsx`
-- `.docx` / `.xlsx` 由 `demo/ingest.py` 用标准库解析（不依赖 python-docx / openpyxl）
-- PDF / `.doc` / `.xls` / 图片会被拒绝并说明原因：本机没接 OCR，也不装第三方解析库
+- 支持 `.txt` `.md` `.markdown` `.csv` `.tsv` `.json` `.log` `.docx` `.xlsx` `.pdf`
+- `.docx` / `.xlsx` 由 `demo/ingest.py` 用标准库解析（不依赖 python-docx / openpyxl）；`.pdf` 用 `pypdf` 抽文本层
+- **扫描件 PDF 不支持**（无文本层），需先 OCR 或改用电子发票；`.doc` / `.xls` / 图片会被拒绝并说明原因（本机没接 OCR）
 - 单文件上限 5 MB，单批最多 30 个，超过 6 万字的正文会截断；服务端超限直接返回 413，不进入解析
 - 直接双击 `demo/index.html`（回放模式）时导入区置灰——没有后端就无法调模型
 - 导入结果只存在当前页面，刷新即丢
@@ -183,4 +183,4 @@ npx promptfoo@0.126.0 eval -c promptfooconfig-invoice.yaml \
 3. **限流与配额**：已用 sqlite 跨进程共享配额，四个会调模型的入口共用 30 次/分钟（服务端无批量端点，由前端队列逐个提交）。
 4. **模型调用没有超时预算与失败熔断**。单次 2–4 秒，一批 200 个约 10 分钟；连续失败时不会自动停，只会逐条报错。
 
-其余边界：图片/PDF 不处理（本机无 OCR）、`.xlsx` 只读第一个工作表、导入历史刷新不丢但换浏览器不共享。
+其余边界：图片与扫描件 PDF 不处理（本机无 OCR，电子发票 PDF 可抽文本层）、`.xlsx` 只读第一个工作表、导入历史刷新不丢但换浏览器不共享。

@@ -270,9 +270,9 @@ UPLOAD_DIR = Path(
 )
 _SHA_RE = re.compile(r"[0-9a-f]{16}")
 _SAFE_EXT_RE = re.compile(r"\.[a-z0-9]{1,10}")
-# 图片与 PDF 不接 OCR/解析：只保存原件，落一条「需人工」记录。
+# 图片不接 OCR：只保存原件，落一条「需人工」记录。PDF 走 ingest 抽文本层。
 _NO_EXTRACT_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp",
-                   ".tif", ".tiff", ".heic", ".pdf"}
+                   ".tif", ".tiff", ".heic"}
 
 
 def _rate_take(now: float | None = None) -> tuple[bool, int]:
@@ -1112,10 +1112,10 @@ def _ingest_and_run(
     """解析文件 → 调模型 → 判堆 → 落盘，返回 (HTTP 状态码, 响应体)。"""
     suffix = _safe_suffix(name)
     if suffix in _NO_EXTRACT_EXT:
-        # shortcut: 图片/PDF 不接 OCR 与解析，只存原件并落一条需人工记录；
+        # shortcut: 图片不接 OCR，只存原件并落一条需人工记录；
         # 接入 OCR 后改为抽取文本再走模型。
         text = ""
-        kind = "pdf" if suffix == ".pdf" else "image"
+        kind = "image"
         meta = {"no_extract": True}
         result = {"ok": True, "output": {}, "raw": "", "latency_ms": 0, "usage": None}
     else:
@@ -1160,7 +1160,7 @@ def _ingest_and_run(
         "text_redacted": safe != text,
     }
     if meta.get("no_extract"):
-        body["note"] = "已保存原件；本界面不做 OCR/PDF 解析，字段需人工查看原件核对"
+        body["note"] = "已保存原件；本界面不做 OCR 识别，字段需人工查看原件核对"
     if ok:
         body["output"] = result.get("output")
         new_id = _history_append(role, body, safe)

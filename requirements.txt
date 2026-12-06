@@ -6,3 +6,5 @@ pydantic==2.13.4
 # FastAPI 的 Form/File 上传依赖（server.py 的 /api/run 用了 Form），漏了它 import server 就崩
 python-multipart==0.0.32
 psycopg[binary]==3.3.9
+# 电子发票 PDF 抽文本层（扫描件无文本层，仍不支持）
+pypdf==7.2.0
