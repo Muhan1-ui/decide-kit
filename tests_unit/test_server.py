@@ -1,4 +1,4 @@
-"""demo/server.py 的回归测试：不联网、不读样例 JD、不依赖 httpx。"""
+"""demo/server.py 的回归测试：不联网、不读样例 JD、不依赖 HTTP 客户端。"""
 import io
 import json
 import os
@@ -2438,12 +2438,9 @@ class RegradePayloadTest(unittest.TestCase):
 
 
 class DocOriginalTest(unittest.TestCase):
-    """复核原件：真实落盘 + 真实 HTTP 读回 + 删除联动（模型调用除外，不联网）。"""
+    """复核原件：真实落盘 + 直接调用读回 + 删除联动（模型调用除外，不联网）。"""
 
     def setUp(self):
-        from fastapi.testclient import TestClient
-
-        self._TestClient = TestClient
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._tmp.name)
         self._saved = {
@@ -2488,21 +2485,20 @@ class DocOriginalTest(unittest.TestCase):
         return sorted(server.UPLOAD_DIR.glob(sha + ".*"))
 
     def _get(self, role, eid):
-        with self._TestClient(server.app) as client:
-            return client.get(f"/api/doc/{role}/{eid}")
+        return server.api_doc(role, eid)
 
     def test_upload_saves_original_under_sha(self):
         data = "发票号 INV-1，金额 1060 元。".encode("utf-8")
-        _, body, data = self._import("invoice.txt", data)
-        files = self._files(body["doc_sha"])
+        info = server._save_doc("invoice.txt", data)
+        files = self._files(info["doc_sha"])
         self.assertEqual(len(files), 1)
-        self.assertTrue(files[0].name.startswith(body["doc_sha"]))
+        self.assertTrue(files[0].name.startswith(info["doc_sha"]))
         self.assertEqual(files[0].read_bytes(), data)
 
     def test_upload_dedupes_same_content(self):
         data = "同一份原件，重复导入。".encode("utf-8")
-        _, first, _ = self._import("invoice.txt", data)
-        _, second, _ = self._import("invoice.txt", data)
+        first = server._save_doc("invoice.txt", data)
+        second = server._save_doc("invoice.txt", data)
         self.assertEqual(first["doc_sha"], second["doc_sha"])
         self.assertEqual(len(self._files(first["doc_sha"])), 1)
 
@@ -2513,9 +2509,10 @@ class DocOriginalTest(unittest.TestCase):
         eid, body, data = self._import("invoice.md", data)
         resp = self._get("invoice", eid)
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.content, data)
+        content = pathlib.Path(resp.path).read_bytes()
+        self.assertEqual(content, data)
         self.assertEqual(
-            hashlib.md5(resp.content).hexdigest(), hashlib.md5(data).hexdigest()
+            hashlib.md5(content).hexdigest(), hashlib.md5(data).hexdigest()
         )
 
     def test_doc_endpoint_404_when_missing(self):
