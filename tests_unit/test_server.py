@@ -2723,3 +2723,30 @@ class ModuleIdentityAndDefaultsTest(unittest.TestCase):
         self.assertTrue(rec["updated_at"])
         datetime.fromisoformat(rec["created_at"])
         datetime.fromisoformat(rec["updated_at"])
+
+
+class VatInvoicePdfFixtureTest(unittest.TestCase):
+    """用仓库里的真样例锁住 PDF 文本层抽取：样例被换坏/抽不出中文就会红。"""
+
+    FIXTURE = (
+        pathlib.Path(__file__).resolve().parents[1]
+        / "samples/invoice/test/demo-vat-invoice.pdf"
+    )
+
+    def test_real_invoice_fixture(self):
+        self.assertTrue(self.FIXTURE.is_file(), f"样例不存在: {self.FIXTURE}")
+        size = self.FIXTURE.stat().st_size
+        self.assertGreater(
+            size, 20_000, f"样例仅 {size} 字节，字体可能未嵌入，抽出会是空白"
+        )
+
+        data = self.FIXTURE.read_bytes()
+        text, kind, meta = ingest.extract("demo-vat-invoice.pdf", data)
+        self.assertEqual(kind, "pdf")
+        self.assertGreater(len(text), 300, f"抽出文本仅 {len(text)} 字符")
+        for needle in ("增值税电子普通发票", "发票代码", "价税合计", "人体工学办公椅"):
+            self.assertIn(needle, text, f"抽出文本里没有「{needle}」")
+        self.assertEqual(meta["pages"], 1, f"pages={meta.get('pages')!r}")
+        self.assertEqual(
+            meta["text_pages"], 1, f"text_pages={meta.get('text_pages')!r}"
+        )
